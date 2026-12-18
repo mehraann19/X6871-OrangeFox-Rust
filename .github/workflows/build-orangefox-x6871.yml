@@ -4,122 +4,106 @@ on:
   workflow_dispatch:
     inputs:
       orangefox_branch:
-        description: OrangeFox manifest branch
+        description: OrangeFox manifest branch (fox_16.0 or 14.1)
         default: fox_16.0
         required: true
       lunch_target:
         description: Lunch target
         default: twrp_X6871-bp2a-eng
         required: true
+      use_slim_manifest:
+        description: Apply slim.xml to drop non-recovery projects
+        default: false
+        type: boolean
+      release:
+        description: Publish output to GitHub Releases
+        default: false
+        type: boolean
 
 env:
   X6871_SRC_SHA: f0c9e1bc1350348a781f519e6aea55a24eb866a8
   COMMON_SRC_SHA: a59f739ba585209b806f00242f0d495f42542d53
   USE_CCACHE: "1"
   CCACHE_EXEC: /usr/bin/ccache
-  CCACHE_MAXSIZE: 4G
+  CCACHE_DIR: /home/runner/ccache
+  CCACHE_BASEDIR: /home/runner/fox
+  CCACHE_MAXSIZE: 5G
+  CCACHE_COMPRESS: "1"
+  CCACHE_COMPRESSLEVEL: "6"
+  CCACHE_COMPILERCHECK: content
+  CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime,time_macros
   ALLOW_MISSING_DEPENDENCIES: "true"
   LC_ALL: C
 
 jobs:
   build-orangefox:
     runs-on: ubuntu-24.04
-    timeout-minutes: 330
+    timeout-minutes: 360
+    permissions:
+      contents: write
+      actions: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Inspect and maximize runner disk space
-        id: disk
+      - name: Cleanup runner disk
         run: |
-          {
-            echo "### Initial disk"
-            echo '```'
-            lsblk -o NAME,SIZE,TYPE,MOUNTPOINT
-            df -h
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          lsblk -o NAME,SIZE,TYPE,MOUNTPOINT
-          df -h
-
-          sudo rm -rf \
-            /usr/share/dotnet \
-            /usr/local/lib/android \
-            /opt/ghc \
-            /opt/hostedtoolcache \
-            /usr/share/swift \
-            /usr/local/share/boost \
-            /usr/local/share/chromium \
-            /usr/local/aws-cli \
-            /opt/az \
-            /usr/local/julia* \
-            /usr/local/lib/node_modules \
-            /usr/share/miniconda \
-            /opt/pipx \
-            /usr/local/share/powershell \
-            /usr/local/share/vcpkg \
-            /usr/share/maven \
-            /usr/share/gradle \
-            /usr/share/sbt \
-            /usr/share/kotlinc \
-            /usr/lib/mono \
-            /usr/share/fonts \
-            /usr/share/mysql \
-            /usr/share/postgresql \
-            /opt/mssql-tools* \
-            /var/cache/apt/archives/*
-          sudo docker system prune -af || true
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force || true
           sudo apt-get clean
-          free -h
-          sudo du -xh --max-depth=2 /usr /opt /var 2>/dev/null | sort -hr | head -n 15 || true
+          mkdir -p /home/runner/fox /home/runner/ccache
+          df -h /
+          AVAIL_GB=$(df -BG / | awk 'NR==2 {sub("G","",$4); print $4}')
+          echo "AVAIL_GB=$AVAIL_GB" >> "$GITHUB_ENV"
+          echo "### Free disk after cleanup: ${AVAIL_GB} GB" >> "$GITHUB_STEP_SUMMARY"
 
-          ROOT_AVAIL=$(df -Pk / | awk 'NR==2 {print $4}')
-          MNT_AVAIL=$(df -Pk /mnt | awk 'NR==2 {print $4}')
-          if [ "$MNT_AVAIL" -gt "$ROOT_AVAIL" ]; then
-            FOX_ROOT=/mnt/fox
-            CCACHE_DIR=/mnt/ccache
-          else
-            FOX_ROOT=/home/runner/fox
-            CCACHE_DIR=/home/runner/ccache
-          fi
-          sudo mkdir -p "$FOX_ROOT" "$CCACHE_DIR"
-          sudo chown -R "$USER:$USER" "$FOX_ROOT" "$CCACHE_DIR"
-          echo "FOX_ROOT=$FOX_ROOT" >> "$GITHUB_ENV"
-          echo "CCACHE_DIR=$CCACHE_DIR" >> "$GITHUB_ENV"
-
-          {
-            echo "### After cleanup (FOX_ROOT=$FOX_ROOT)"
-            echo '```'
-            df -h
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          df -h
-
-      - name: Install build dependencies
+      - name: Prepare build environment
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
-            git git-lfs gnupg gperf imagemagick libelf-dev liblz4-tool libncurses6 \
-            libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool \
-            squashfs-tools xsltproc zip zlib1g-dev zstd python3 cpio
+            bc bison build-essential ccache cpio curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf imagemagick libelf-dev libgl1-mesa-dev liblz4-tool \
+            libncurses6 libssl-dev libxml2 libxml2-utils lz4 lzop pngcrush python3 \
+            python-is-python3 rsync schedtool squashfs-tools unzip xsltproc zip \
+            zlib1g-dev zstd aria2
           sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
           sudo chmod 755 /usr/local/bin/repo
           repo --version
 
+      - name: Install OpenJDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache Cargo and ccache
+      - name: Restore Cargo cache
         uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry/
             target/
-            ${{ env.CCACHE_DIR }}
-          key: ofox-x6871-${{ inputs.orangefox_branch }}-${{ hashFiles('**/Cargo.toml') }}
+          key: cargo-${{ hashFiles('**/Cargo.toml') }}
           restore-keys: |
-            ofox-x6871-${{ inputs.orangefox_branch }}-
+            cargo-
+
+      - name: Restore ccache
+        id: ccache-restore
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ inputs.orangefox_branch }}-X6871-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-${{ inputs.orangefox_branch }}-X6871-
+
+      - name: Configure ccache
+        run: |
+          ccache --set-config=max_size="$CCACHE_MAXSIZE"
+          ccache --zero-stats
+          echo "Restored ccache: ${{ steps.ccache-restore.outputs.cache-matched-key || 'cold' }}"
 
       - name: Build and validate Rust tooling
         run: |
@@ -128,139 +112,54 @@ jobs:
           ./target/release/x6871-tool generate /tmp/x6871-tree
           ./target/release/x6871-tool validate /tmp/x6871-tree
 
-      - name: Initialize slim OrangeFox manifest and sync
+      - name: Sync OrangeFox sources
         run: |
           set -e
-          mkdir -p "$FOX_ROOT/.repo/local_manifests"
-          cd "$FOX_ROOT"
-          git config --global user.name "ci-builder"
-          git config --global user.email "ci-builder@local"
+          FOX_ROOT=/home/runner/fox
+          echo "FOX_ROOT=$FOX_ROOT" >> "$GITHUB_ENV"
+          git config --global user.name "github-actions"
+          git config --global user.email "actions@github.com"
           git config --global color.ui false
 
-          repo init --depth=1 --no-clone-bundle \
-            -u https://gitlab.com/OrangeFox/Manifest.git \
-            -b "${{ inputs.orangefox_branch }}"
-
-          python3 - <<'PY'
-          import pathlib
-          drop_paths = [
-              "cts",
-              "sdk",
-              "device/xiaomi/mondrian",
-              "device/xiaomi/sm84xx-common",
-              "device/qcom/twrp-common",
-              "kernel/prebuilts/6.1/arm64",
-              "kernel/prebuilts/6.6/arm64",
-              "kernel/prebuilts/6.12/arm64",
-              "kernel/prebuilts/common-modules/trusty/6.6/arm64",
-              "kernel/prebuilts/common-modules/trusty/6.12/arm64",
-              "prebuilts/abi-dumps/ndk",
-              "prebuilts/abi-dumps/platform",
-              "prebuilts/abi-dumps/vndk",
-              "prebuilts/bazel/darwin-x86_64",
-              "prebuilts/gradle-plugin",
-              "prebuilts/jdk/jdk8",
-              "prebuilts/module_sdk/AdServices",
-              "prebuilts/module_sdk/AppSearch",
-              "prebuilts/module_sdk/Bluetooth",
-              "prebuilts/module_sdk/ConfigInfrastructure",
-              "prebuilts/module_sdk/CrashRecovery",
-              "prebuilts/module_sdk/DeviceLock",
-              "prebuilts/module_sdk/HealthFitness",
-              "prebuilts/module_sdk/OnDevicePersonalization",
-              "prebuilts/module_sdk/Profiling",
-              "prebuilts/module_sdk/RemoteKeyProvisioning",
-              "prebuilts/module_sdk/Uwb",
-              "prebuilts/sdk",
-              "prebuilts/vndk/v30",
-              "prebuilts/vndk/v32",
-              "prebuilts/vndk/v33",
-              "prebuilts/vndk/v34",
-              "packages/modules/AdServices",
-              "packages/modules/AppSearch",
-              "packages/modules/Bluetooth",
-              "packages/modules/ConfigInfrastructure",
-              "packages/modules/CrashRecovery",
-              "packages/modules/DeviceLock",
-              "packages/modules/HealthFitness",
-              "packages/modules/ImsMedia",
-              "packages/modules/IntentResolver",
-              "packages/modules/OnDevicePersonalization",
-              "packages/modules/Permission",
-              "packages/modules/Profiling",
-              "packages/modules/RemoteKeyProvisioning",
-              "packages/modules/Scheduling",
-              "packages/modules/SdkExtensions",
-              "packages/modules/StatsD",
-              "packages/modules/Telephony",
-              "packages/modules/UprobeStats",
-              "packages/modules/Uwb",
-              "packages/providers/ContactsKeysProvider",
-              "packages/providers/MediaProvider",
-              "packages/screensavers/Basic",
-              "packages/screensavers/PhotoTable",
-              "packages/services/Telecomm",
-              "frameworks/libs/binary_translation",
-              "frameworks/libs/gsma_services",
-              "frameworks/opt/net/ims",
-              "frameworks/opt/net/voip",
-              "frameworks/opt/telephony",
-              "hardware/google/aemu",
-              "hardware/nxp/keymint",
-              "hardware/nxp/uwb",
-              "hardware/nxp/weaver",
-              "hardware/qcom/wlan",
-              "external/grpc-grpc-java",
-              "external/kotlin-compose-compiler",
-              "external/kotlinc",
-              "external/libdav1d",
-              "external/libgav1",
-              "external/noto-fonts",
-              "external/pandora/avatar",
-              "external/skia",
-              "external/trusty/arm-trusted-firmware",
-              "external/trusty/bootloader",
-              "external/trusty/headers",
-              "external/trusty/lk",
-              "external/trusty/musl",
-              "test/app_compat/csuite",
-              "test/dittosuite",
-              "test/robolectric-extensions",
-              "test/suite_harness",
-              "test/vts",
-              "test/vts-testcase/hal",
-              "tools/content_addressed_storage/prebuilts",
-              "tools/deviceinfra/prebuilts",
-              "tools/loganalysis",
-              "tools/netsim",
-              "tools/test/mobly_snippets",
-              "tools/tradefederation/contrib",
-              "tools/tradefederation/core",
-          ]
-          lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<manifest>']
-          for p in drop_paths:
-              lines.append(f'  <remove-project path="{p}" optional="true" />')
-          lines.append('</manifest>\n')
-          out = pathlib.Path(".repo/local_manifests/slim.xml")
-          out.write_text("\n".join(lines), encoding="utf-8")
-          print(f"slim.xml: removing {len(drop_paths)} non-recovery projects by path")
-          PY
-
-          repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j"$(nproc)" || {
-            echo "=== Sync failed; capturing disk state ==="
-            df -h
-            du -sh "$FOX_ROOT/.repo" "$FOX_ROOT"/* 2>/dev/null | sort -hr | head -n 25 || true
-            exit 1
-          }
-          df -h
-          du -sh "$FOX_ROOT/.repo" "$FOX_ROOT"/* 2>/dev/null | sort -hr | head -n 25 || true
-          {
-            echo "### Post-sync disk usage"
-            echo '```'
-            df -h
-            du -sh "$FOX_ROOT/.repo" "$FOX_ROOT"/* 2>/dev/null | sort -hr | head -n 25 || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ inputs.orangefox_branch }}" = "fox_16.0" ] || [ "${{ inputs.orangefox_branch }}" = "16.0" ]; then
+            cd "$FOX_ROOT"
+            repo init --depth=1 --no-clone-bundle \
+              -u https://gitlab.com/OrangeFox/Manifest.git -b fox_16.0
+            if [ "${{ inputs.use_slim_manifest }}" = "true" ] || [ "$AVAIL_GB" -lt 85 ]; then
+              mkdir -p .repo/local_manifests
+              cat > .repo/local_manifests/slim.xml <<'XML'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <manifest>
+            <remove-project path="cts" optional="true" />
+            <remove-project path="sdk" optional="true" />
+            <remove-project path="device/xiaomi/mondrian" optional="true" />
+            <remove-project path="device/xiaomi/sm84xx-common" optional="true" />
+            <remove-project path="device/qcom/twrp-common" optional="true" />
+            <remove-project path="kernel/prebuilts/6.1/arm64" optional="true" />
+            <remove-project path="kernel/prebuilts/6.6/arm64" optional="true" />
+            <remove-project path="kernel/prebuilts/6.12/arm64" optional="true" />
+            <remove-project path="prebuilts/bazel/darwin-x86_64" optional="true" />
+            <remove-project path="prebuilts/gradle-plugin" optional="true" />
+            <remove-project path="prebuilts/jdk/jdk8" optional="true" />
+            <remove-project path="prebuilts/sdk" optional="true" />
+            <remove-project path="test/app_compat/csuite" optional="true" />
+            <remove-project path="test/dittosuite" optional="true" />
+            <remove-project path="test/robolectric-extensions" optional="true" />
+            <remove-project path="test/suite_harness" optional="true" />
+            <remove-project path="test/vts" optional="true" />
+            <remove-project path="test/vts-testcase/hal" optional="true" />
+            <remove-project path="tools/tradefederation/contrib" optional="true" />
+            <remove-project path="tools/tradefederation/core" optional="true" />
+          </manifest>
+          XML
+            fi
+            repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j"$(nproc --all)"
+          else
+            git clone --depth=1 https://gitlab.com/OrangeFox/sync.git /home/runner/sync
+            cd /home/runner/sync
+            ./orangefox_sync.sh --branch "${{ inputs.orangefox_branch }}" --path "$FOX_ROOT"
+          fi
+          df -h /
 
       - name: Stage X6871 prebuilts and Rust device tree
         run: |
@@ -294,30 +193,69 @@ jobs:
           ./target/release/x6871-tool patch-ko "$DEV/recovery/root/lib/modules"
           ./target/release/x6871-tool apply-patches "$FOX_ROOT" "$FOX_ROOT"
           rm -rf /tmp/upstream
-          # Reclaim .repo object storage after patches are applied
-          rm -rf "$FOX_ROOT/.repo/projects" "$FOX_ROOT/.repo/project-objects"
-          df -h
+
+      - name: Set Swap Space
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 12
 
       - name: Build OrangeFox vendor_boot.img
+        id: build
         run: |
           cd "$FOX_ROOT"
           export FOX_BUILD_DEVICE=Infinix-X6871
-          bash -c '
-            set -e
-            source build/envsetup.sh
-            lunch "${{ inputs.lunch_target }}"
-            mka vendorbootimage
-          '
-          OUT="$FOX_ROOT/out/target/product/Infinix-X6871"
-          ls -lh "$OUT/vendor_boot.img"
-          "$FOX_ROOT/out/host/linux-x86/bin/avbtool" verify_image --image "$OUT/vendor_boot.img"
-          sha256sum "$OUT/vendor_boot.img" | tee "$OUT/vendor_boot.img.sha256"
+          set +e
+          source build/envsetup.sh
+          set -eo pipefail
+          lunch "${{ inputs.lunch_target }}"
+          mka adbd vendorbootimage -j"$(nproc --all)" 2>&1 | tee /home/runner/build.log
 
+      - name: Report ccache hit rate
+        id: ccache-stats
+        if: always() && steps.build.conclusion != 'skipped'
+        run: |
+          ccache --show-stats -v || true
+          HITS=$(ccache --print-stats | awk -F'\t' '$1=="direct_cache_hit"||$1=="preprocessed_cache_hit"{s+=$2} END{print s+0}')
+          MISS=$(ccache --print-stats | awk -F'\t' '$1=="cache_miss"{s+=$2} END{print s+0}')
+          TOTAL=$((HITS + MISS))
+          {
+            echo "### ccache"
+            echo "- hits: $HITS / misses: $MISS"
+            [ "$TOTAL" -gt 0 ] && echo "- hit rate: $((100 * HITS / TOTAL))%"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "save=$([ "$MISS" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Save ccache
+        id: ccache-save
+        if: always() && steps.ccache-stats.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ inputs.orangefox_branch }}-X6871-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Prune old ccache entries
+        if: always() && steps.ccache-save.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key "ccache-${{ inputs.orangefox_branch }}-X6871-" \
+            --sort created_at --order desc --limit 100 --json id --jq '.[1:][].id' \
+            | while read -r id; do gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true; done
+
+      - name: Verify and stage vendor_boot.img
+        run: |
+          OUT="$FOX_ROOT/out/target/product/Infinix-X6871"
+          mkdir -p "$GITHUB_WORKSPACE/release"
+          test -s "$OUT/vendor_boot.img"
+          cp -v "$OUT/vendor_boot.img" "$GITHUB_WORKSPACE/release/"
+          cp -v "$OUT"/OrangeFox*.zip "$GITHUB_WORKSPACE/release/" 2>/dev/null || true
+
+          "$FOX_ROOT/out/host/linux-x86/bin/avbtool" verify_image --image "$OUT/vendor_boot.img"
           mkdir -p /tmp/vb_inspect
           "$FOX_ROOT/out/host/linux-x86/bin/unpack_bootimg" \
             --boot_img "$OUT/vendor_boot.img" \
-            --out /tmp/vb_inspect | tee "$OUT/vendor_boot_unpack.txt"
-          ls -lh /tmp/vb_inspect | tee -a "$OUT/vendor_boot_unpack.txt"
+            --out /tmp/vb_inspect | tee "$GITHUB_WORKSPACE/release/vendor_boot_unpack.txt"
 
           REC_ROOT="$OUT/recovery/root"
           for rel in \
@@ -327,19 +265,35 @@ jobs:
             lib/modules/adaptive-ts.ko \
             lib/modules/tran_richtap_haptic_hv.ko; do
             if [ -e "$REC_ROOT/$rel" ]; then
-              echo "present: $rel" | tee -a "$OUT/vendor_boot_unpack.txt"
+              echo "present: $rel" | tee -a "$GITHUB_WORKSPACE/release/vendor_boot_unpack.txt"
             else
-              echo "missing: $rel" | tee -a "$OUT/vendor_boot_unpack.txt"
+              echo "missing: $rel" | tee -a "$GITHUB_WORKSPACE/release/vendor_boot_unpack.txt"
             fi
           done
-          find "$REC_ROOT" -name 'android.hardware.boot@1.1.so' | tee -a "$OUT/vendor_boot_unpack.txt"
+          find "$REC_ROOT" -name 'android.hardware.boot@1.1.so' | tee -a "$GITHUB_WORKSPACE/release/vendor_boot_unpack.txt"
 
-      - name: Upload vendor_boot.img artifact
+          (cd "$GITHUB_WORKSPACE/release" && sha256sum -- * > SHA256SUMS.txt)
+          ls -lh "$GITHUB_WORKSPACE/release"
+
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OrangeFox-X6871-vendor_boot
-          path: |
-            ${{ env.FOX_ROOT }}/out/target/product/Infinix-X6871/vendor_boot.img
-            ${{ env.FOX_ROOT }}/out/target/product/Infinix-X6871/vendor_boot.img.sha256
-            ${{ env.FOX_ROOT }}/out/target/product/Infinix-X6871/vendor_boot_unpack.txt
+          name: OrangeFox-X6871-${{ inputs.orangefox_branch }}
+          path: release/*
           if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ github.run_id }}
+          path: /home/runner/build.log
+          if-no-files-found: ignore
+
+      - name: Publish release
+        if: inputs.release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          name: OrangeFox ${{ inputs.orangefox_branch }} Infinix-X6871 #${{ github.run_number }}
+          tag_name: fox-X6871-${{ github.run_number }}
