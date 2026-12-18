@@ -517,6 +517,7 @@ TW_DEFAULT_BRIGHTNESS := {def_bright}
 TW_MAX_BRIGHTNESS := {max_bright}
 TW_EXCLUDE_APEX := true
 TW_FRAMERATE := {fps}
+TW_THEME := portrait_hdpi
 TARGET_USES_MKE2FS := true
 BOARD_HAS_NO_REAL_SDCARD := true
 
