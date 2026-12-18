@@ -2,9 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::spec::{
-    AB_OTA_PARTITIONS, BOOT_IMAGE, LOGICAL_PARTITIONS, SHIPPING_API_LEVEL,
-    TARGET_VNDK_VERSION, TRANSSION_LOGICAL_PARTITIONS, TW_DEFAULT_BRIGHTNESS, TW_FRAMERATE,
-    TW_MAX_BRIGHTNESS, UFS_HOST_PATH, USB_CONTROLLER, USB_OTG_SYSFS, X6871,
+    AB_OTA_PARTITIONS, BOOT_IMAGE, LOGICAL_PARTITIONS, SHIPPING_API_LEVEL, TARGET_VNDK_VERSION,
+    TRANSSION_LOGICAL_PARTITIONS, TW_DEFAULT_BRIGHTNESS, TW_FRAMERATE, TW_MAX_BRIGHTNESS,
+    UFS_HOST_PATH, USB_CONTROLLER, USB_OTG_SYSFS, X6871,
 };
 
 pub struct GeneratedFile {
@@ -142,32 +142,102 @@ pub fn validate_tree(root: &Path) -> Result<Vec<String>, Vec<String>> {
     };
 
     let bc_common = "device/transsion/mt6895-common/BoardConfigCommon.mk";
-    check(bc_common, "BOARD_BOOT_HEADER_VERSION := 4", true, &mut errors);
-    check(bc_common, "BOARD_RAMDISK_USE_ZSTD := true", true, &mut errors);
-    check(bc_common, "BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := 67108864", true, &mut errors);
-    check(bc_common, "BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true", true, &mut errors);
-    check(bc_common, "BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := false", true, &mut errors);
-    check(bc_common, "BOARD_VENDOR_RAMDISK_FRAGMENTS := emptyrecovery", true, &mut errors);
+    check(
+        bc_common,
+        "BOARD_BOOT_HEADER_VERSION := 4",
+        true,
+        &mut errors,
+    );
+    check(
+        bc_common,
+        "BOARD_RAMDISK_USE_ZSTD := true",
+        true,
+        &mut errors,
+    );
+    check(
+        bc_common,
+        "BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := 67108864",
+        true,
+        &mut errors,
+    );
+    check(
+        bc_common,
+        "BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true",
+        true,
+        &mut errors,
+    );
+    check(
+        bc_common,
+        "BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := false",
+        true,
+        &mut errors,
+    );
+    check(
+        bc_common,
+        "BOARD_VENDOR_RAMDISK_FRAGMENTS := emptyrecovery",
+        true,
+        &mut errors,
+    );
     check(bc_common, "TARGET_NO_RECOVERY := true", true, &mut errors);
-    check(bc_common, "TW_INCLUDE_REPACKTOOLS := false", true, &mut errors);
-    check(bc_common, "OF_AB_DEVICE_WITH_RECOVERY_PARTITION", false, &mut errors);
+    check(
+        bc_common,
+        "TW_INCLUDE_REPACKTOOLS := false",
+        true,
+        &mut errors,
+    );
+    check(
+        bc_common,
+        "OF_AB_DEVICE_WITH_RECOVERY_PARTITION",
+        false,
+        &mut errors,
+    );
 
     let bc_dev = "device/infinix/Infinix-X6871/BoardConfig.mk";
-    check(bc_dev, "TARGET_INIT_VENDOR_LIB := libinit_Infinix-X6871", true, &mut errors);
-    check(bc_dev, "OF_AB_DEVICE_WITH_RECOVERY_PARTITION", false, &mut errors);
+    check(
+        bc_dev,
+        "TARGET_INIT_VENDOR_LIB := libinit_Infinix-X6871",
+        true,
+        &mut errors,
+    );
+    check(
+        bc_dev,
+        "OF_AB_DEVICE_WITH_RECOVERY_PARTITION",
+        false,
+        &mut errors,
+    );
 
     let init_rc = "device/transsion/mt6895-common/recovery/root/init.recovery.mt6895.rc";
     check(init_rc, "start vendor.boot-default", true, &mut errors);
-    check(init_rc, "twrp.storage.ready=1 && property:ro.vendor.trustonic.ready=true", true, &mut errors);
-    check(init_rc, "write /sys/class/leds/vibrator_single/ram_update 1", true, &mut errors);
+    check(
+        init_rc,
+        "twrp.storage.ready=1 && property:ro.vendor.trustonic.ready=true",
+        true,
+        &mut errors,
+    );
+    check(
+        init_rc,
+        "write /sys/class/leds/vibrator_single/ram_update 1",
+        true,
+        &mut errors,
+    );
 
     let tee_rc = "device/transsion/mt6895-common/recovery/root/init.tee.rc";
-    check(tee_rc, "on property:twrp.storage.ready=1", true, &mut errors);
+    check(
+        tee_rc,
+        "on property:twrp.storage.ready=1",
+        true,
+        &mut errors,
+    );
 
     let fstab = "device/transsion/mt6895-common/recovery/root/system/etc/recovery.fstab";
     check(fstab, USB_OTG_SYSFS, true, &mut errors);
     check(fstab, "/dev/block/sdd", false, &mut errors);
-    check(fstab, "keydirectory=/metadata/vold/metadata_encryption", true, &mut errors);
+    check(
+        fstab,
+        "keydirectory=/metadata/vold/metadata_encryption",
+        true,
+        &mut errors,
+    );
 
     if errors.is_empty() {
         Ok(ok)
@@ -222,10 +292,7 @@ OF_ENABLE_HAPTICS := 1
 }
 
 fn device_mk() -> String {
-    format!(
-        "$(call inherit-product, {}/common.mk)\n",
-        X6871.common_path
-    )
+    format!("$(call inherit-product, {}/common.mk)\n", X6871.common_path)
 }
 
 fn twrp_x6871_mk() -> String {
@@ -820,10 +887,14 @@ fn recovery_fstab() -> String {
         "#<src>\t\t\t\t<mnt_point>\t<type>\t<mnt_flags and options>\t<fs_mgr_flags>\n",
     );
     for p in LOGICAL_PARTITIONS {
-        out.push_str(&format!("{p}\t\t\t\t/{p}\t\tauto\tro\t\t\twait,slotselect,logical\n"));
+        out.push_str(&format!(
+            "{p}\t\t\t\t/{p}\t\tauto\tro\t\t\twait,slotselect,logical\n"
+        ));
     }
     for p in TRANSSION_LOGICAL_PARTITIONS {
-        out.push_str(&format!("{p}\t\t\t\t/{p}\t\tauto\tro\t\t\twait,slotselect,logical,nofail\n"));
+        out.push_str(&format!(
+            "{p}\t\t\t\t/{p}\t\tauto\tro\t\t\twait,slotselect,logical,nofail\n"
+        ));
     }
     out.push_str(&format!(
         "\

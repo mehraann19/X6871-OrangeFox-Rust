@@ -45,7 +45,11 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
             Ok(ModuleState::NeedsPatch { offset }) => {
-                println!("{}: needs patch at 0x{offset:x} ({})", path.display(), sig.note);
+                println!(
+                    "{}: needs patch at 0x{offset:x} ({})",
+                    path.display(),
+                    sig.note
+                );
                 ExitCode::from(2)
             }
             Err(e) => {
@@ -56,7 +60,10 @@ fn main() -> ExitCode {
     } else {
         match patch_file(path, kind) {
             Ok(PatchOutcome::AlreadyPatched { offset, sha256 }) => {
-                println!("{}: already patched at 0x{offset:x} sha256={sha256}", path.display());
+                println!(
+                    "{}: already patched at 0x{offset:x} sha256={sha256}",
+                    path.display()
+                );
                 ExitCode::SUCCESS
             }
             Ok(PatchOutcome::Patched {

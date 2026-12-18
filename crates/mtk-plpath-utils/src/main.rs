@@ -118,7 +118,13 @@ mod runtime {
         let ctrl = open_dm_control()?;
         let fd = ctrl.as_raw_fd();
 
-        let path_a = create_linear_dm(fd, NAME_PL_A, UFS_PL_A, plan.start_sector, plan.sector_count)?;
+        let path_a = create_linear_dm(
+            fd,
+            NAME_PL_A,
+            UFS_PL_A,
+            plan.start_sector,
+            plan.sector_count,
+        )?;
         let path_b = match create_linear_dm(
             fd,
             NAME_PL_B,

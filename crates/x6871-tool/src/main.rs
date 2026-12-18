@@ -25,7 +25,11 @@ usage:
 fn cmd_generate(out_dir: &Path) -> ExitCode {
     match write_tree(out_dir) {
         Ok(files) => {
-            println!("generated {} files under {}", files.len(), out_dir.display());
+            println!(
+                "generated {} files under {}",
+                files.len(),
+                out_dir.display()
+            );
             ExitCode::SUCCESS
         }
         Err(e) => {
@@ -115,7 +119,10 @@ fn cmd_verify_blobs(tree_dir: &Path) -> ExitCode {
             );
             ok = false;
         } else {
-            println!("ok {}: {} bytes sha256={actual_hash}", blob.rel_path, actual_size);
+            println!(
+                "ok {}: {} bytes sha256={actual_hash}",
+                blob.rel_path, actual_size
+            );
         }
     }
     if ok {
@@ -200,9 +207,18 @@ fn cmd_apply_patches(aosp_root: &Path, tree_dir: &Path) -> ExitCode {
 fn cmd_print_spec() -> ExitCode {
     println!("device={} ({})", X6871.device_codename, X6871.market_name);
     println!("platform={}", X6871.platform);
-    println!("orangefox_manifest={} ({})", X6871.orangefox_manifest_url, X6871.orangefox_manifest_branch);
-    println!("x6871_source={} @ {}", X6871.x6871_source_repo, X6871.x6871_source_commit);
-    println!("common_source={} @ {}", X6871.common_source_repo, X6871.common_source_commit);
+    println!(
+        "orangefox_manifest={} ({})",
+        X6871.orangefox_manifest_url, X6871.orangefox_manifest_branch
+    );
+    println!(
+        "x6871_source={} @ {}",
+        X6871.x6871_source_repo, X6871.x6871_source_commit
+    );
+    println!(
+        "common_source={} @ {}",
+        X6871.common_source_repo, X6871.common_source_commit
+    );
     println!("kernel_vermagic={}", X6871.kernel_vermagic);
     println!(
         "vendor_boot=v{} size={} page={} ramdisk_offset=0x{:x} dtb_offset=0x{:x}",

@@ -80,7 +80,10 @@ mod tests {
         }
 
         for part in ["", "system.", "vendor.", "odm."] {
-            assert_eq!(map.get(&format!("ro.product.{part}name")), Some(&"X6871-OP"));
+            assert_eq!(
+                map.get(&format!("ro.product.{part}name")),
+                Some(&"X6871-OP")
+            );
             assert_eq!(
                 map.get(&format!("ro.product.{part}marketname")),
                 Some(&"Infinix GT 20 Pro")

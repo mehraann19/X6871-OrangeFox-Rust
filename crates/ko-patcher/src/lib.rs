@@ -36,13 +36,13 @@ const ADAPTIVE_TS_NEW: &[u8] = &[
 
 // init_module: rewrite skip mask mov w9,#0x304 -> mov w9,#0x300 so recovery mode 2 binds.
 const HAPTIC_ORIG: &[u8] = &[
-    0x1f, 0x24, 0x00, 0x71, 0x00, 0x01, 0x00, 0xb9, 0x08, 0x01, 0x00, 0x54,
-    0x28, 0x00, 0x80, 0x52, 0x89, 0x60, 0x80, 0x52, 0x08, 0x21, 0xc0, 0x1a,
+    0x1f, 0x24, 0x00, 0x71, 0x00, 0x01, 0x00, 0xb9, 0x08, 0x01, 0x00, 0x54, 0x28, 0x00, 0x80, 0x52,
+    0x89, 0x60, 0x80, 0x52, 0x08, 0x21, 0xc0, 0x1a,
 ];
 
 const HAPTIC_NEW: &[u8] = &[
-    0x1f, 0x24, 0x00, 0x71, 0x00, 0x01, 0x00, 0xb9, 0x08, 0x01, 0x00, 0x54,
-    0x28, 0x00, 0x80, 0x52, 0x09, 0x60, 0x80, 0x52, 0x08, 0x21, 0xc0, 0x1a,
+    0x1f, 0x24, 0x00, 0x71, 0x00, 0x01, 0x00, 0xb9, 0x08, 0x01, 0x00, 0x54, 0x28, 0x00, 0x80, 0x52,
+    0x09, 0x60, 0x80, 0x52, 0x08, 0x21, 0xc0, 0x1a,
 ];
 
 pub const ADAPTIVE_TS_SIG: Signature = Signature {
@@ -78,8 +78,15 @@ pub enum ModuleState {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum PatchOutcome {
-    AlreadyPatched { offset: usize, sha256: String },
-    Patched { offset: usize, before_sha256: String, after_sha256: String },
+    AlreadyPatched {
+        offset: usize,
+        sha256: String,
+    },
+    Patched {
+        offset: usize,
+        before_sha256: String,
+        after_sha256: String,
+    },
 }
 
 fn find_all(haystack: &[u8], needle: &[u8]) -> Vec<usize> {
@@ -104,9 +111,13 @@ pub fn inspect_bytes(data: &[u8], sig: &Signature) -> Result<ModuleState, String
     let new_hits = find_all(data, sig.patched);
 
     if new_hits.len() == 1 && orig_hits.is_empty() {
-        Ok(ModuleState::AlreadyPatched { offset: new_hits[0] })
+        Ok(ModuleState::AlreadyPatched {
+            offset: new_hits[0],
+        })
     } else if orig_hits.len() == 1 && new_hits.is_empty() {
-        Ok(ModuleState::NeedsPatch { offset: orig_hits[0] })
+        Ok(ModuleState::NeedsPatch {
+            offset: orig_hits[0],
+        })
     } else {
         Err(format!(
             "signature for {} not unique (orig={}, patched={}); disassemble and re-derive",
@@ -176,11 +187,17 @@ mod tests {
         assert!(matches!(outcome, PatchOutcome::Patched { offset: 32, .. }));
         assert_eq!(&patched[..32], &orig[..32]);
         assert_eq!(&patched[32..32 + ADAPTIVE_TS_NEW.len()], ADAPTIVE_TS_NEW);
-        assert_eq!(&patched[32 + ADAPTIVE_TS_NEW.len()..], &orig[32 + ADAPTIVE_TS_ORIG.len()..]);
+        assert_eq!(
+            &patched[32 + ADAPTIVE_TS_NEW.len()..],
+            &orig[32 + ADAPTIVE_TS_ORIG.len()..]
+        );
 
         let (second, outcome2) = patch_bytes(&patched, &ADAPTIVE_TS_SIG).unwrap();
         assert_eq!(second, patched);
-        assert!(matches!(outcome2, PatchOutcome::AlreadyPatched { offset: 32, .. }));
+        assert!(matches!(
+            outcome2,
+            PatchOutcome::AlreadyPatched { offset: 32, .. }
+        ));
     }
 
     #[test]
@@ -188,7 +205,10 @@ mod tests {
         let orig = wrap(HAPTIC_ORIG);
         let (patched, outcome) = patch_bytes(&orig, &HAPTIC_SIG).unwrap();
         assert!(matches!(outcome, PatchOutcome::Patched { offset: 32, .. }));
-        assert_eq!(inspect_bytes(&patched, &HAPTIC_SIG).unwrap(), ModuleState::AlreadyPatched { offset: 32 });
+        assert_eq!(
+            inspect_bytes(&patched, &HAPTIC_SIG).unwrap(),
+            ModuleState::AlreadyPatched { offset: 32 }
+        );
     }
 
     #[test]

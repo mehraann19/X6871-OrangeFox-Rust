@@ -59,11 +59,14 @@ pub const X6871: DeviceSpec = DeviceSpec {
     source_branch: "twrp-16.0-tos16",
     orangefox_manifest_url: "https://gitlab.com/OrangeFox/Manifest.git",
     orangefox_manifest_branch: "fox_16.0",
-    x6871_source_repo: "https://github.com/transsion-custom-recovery-6-12/twrp-device_infinix_Infinix-X6871.git",
+    x6871_source_repo:
+        "https://github.com/transsion-custom-recovery-6-12/twrp-device_infinix_Infinix-X6871.git",
     x6871_source_commit: "f0c9e1bc1350348a781f519e6aea55a24eb866a8",
-    common_source_repo: "https://github.com/transsion-custom-recovery-6-12/twrp-device_transsion_mt6895-common.git",
+    common_source_repo:
+        "https://github.com/transsion-custom-recovery-6-12/twrp-device_transsion_mt6895-common.git",
     common_source_commit: "a59f739ba585209b806f00242f0d495f42542d53",
-    kernel_vermagic: "6.12.38-android16-5-gcc51d883045d-4k SMP preempt mod_unload modversions aarch64",
+    kernel_vermagic:
+        "6.12.38-android16-5-gcc51d883045d-4k SMP preempt mod_unload modversions aarch64",
 };
 
 pub const BOOT_IMAGE: BootImageSpec = BootImageSpec {

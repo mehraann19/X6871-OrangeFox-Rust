@@ -160,7 +160,9 @@ mod tests {
     fn dm_abi_layout_matches_linux_uapi() {
         assert_eq!(mem::size_of::<DmIoctl>(), 312);
         assert_eq!(mem::size_of::<DmTargetSpec>(), 40);
-        let ioc = |nr: u64| (3u64 << 30) | ((mem::size_of::<DmIoctl>() as u64) << 16) | (0xfdu64 << 8) | nr;
+        let ioc = |nr: u64| {
+            (3u64 << 30) | ((mem::size_of::<DmIoctl>() as u64) << 16) | (0xfdu64 << 8) | nr
+        };
         assert_eq!(DM_DEV_CREATE, ioc(3));
         assert_eq!(DM_DEV_REMOVE, ioc(4));
         assert_eq!(DM_DEV_SUSPEND, ioc(6));
