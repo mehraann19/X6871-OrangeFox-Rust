@@ -987,7 +987,7 @@ fn orangefox_haptics_patch() -> String {
 diff --git a/minuitwrp/events.cpp b/minuitwrp/events.cpp
 --- a/minuitwrp/events.cpp
 +++ b/minuitwrp/events.cpp
-@@ -63,6 +63,8 @@
+@@ -63,6 +63,8 @@ static std::atomic_int vib_on_count = 0;
  
  #define LEDS_HAPTICS_DURATION_FILE\t\"/sys/class/leds/vibrator/duration\"
  #define LEDS_HAPTICS_ACTIVATE_FILE\t\"/sys/class/leds/vibrator/activate\"
@@ -996,7 +996,7 @@ diff --git a/minuitwrp/events.cpp b/minuitwrp/events.cpp
  
  #ifndef SYN_REPORT
  #define SYN_REPORT          0x00
-@@ -182,7 +184,10 @@
+@@ -182,7 +184,10 @@ int vibrate(int timeout_ms)
          write_to_file(VIBRATOR_TIMEOUT_FILE, tout);
      }
  #else
@@ -1017,7 +1017,7 @@ fn orangefox_zstd_patch() -> String {
 diff --git a/core/Makefile b/core/Makefile
 --- a/core/Makefile
 +++ b/core/Makefile
-@@ -1094,6 +1094,10 @@
+@@ -1094,6 +1094,10 @@ else ifeq ($(BOARD_RAMDISK_USE_XZ),true)
  COMPRESSION_COMMAND_DEPS := $(XZ)
  COMPRESSION_COMMAND := $(XZ) -f -c --check=crc32 --lzma2=dict=32MiB
  RAMDISK_EXT := .xz
@@ -1028,7 +1028,8 @@ diff --git a/core/Makefile b/core/Makefile
  else ifeq ($(BOARD_RAMDISK_USE_LZMA),true)
  COMPRESSION_COMMAND_DEPS := $(LZMA)
  COMPRESSION_COMMAND := $(LZMA) -f -c
-@@ -2700,7 +2704,8 @@
+@@ -2699,7 +2703,8 @@ endif
+ 
  ifeq (,$(filter true, $(BOARD_USES_FULL_RECOVERY_IMAGE) $(BOARD_USES_RECOVERY_AS_BOOT) \\
    $(BOARD_INCLUDE_RECOVERY_DTBO) $(BOARD_INCLUDE_RECOVERY_ACPIO) \\
 -  $(BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT) $(BOARD_RAMDISK_USE_LZ4) $(BOARD_RAMDISK_USE_XZ)))
@@ -1037,7 +1038,7 @@ diff --git a/core/Makefile b/core/Makefile
  # Named '.dat' so we don't attempt to use imgdiff for patching it.
  RECOVERY_RESOURCE_ZIP := $(TARGET_OUT_VENDOR)/etc/recovery-resource.dat
  ALL_DEFAULT_INSTALLED_MODULES += $(RECOVERY_RESOURCE_ZIP)
-@@ -3757,7 +3762,7 @@
+@@ -3757,7 +3762,7 @@ ifneq ($(INSTALLED_BOOTIMAGE_TARGET),)
  ifneq ($(INSTALLED_RECOVERYIMAGE_TARGET),)
  ifneq ($(BOARD_USES_FULL_RECOVERY_IMAGE),true)
  ifneq (,$(filter true,$(BOARD_INCLUDE_RECOVERY_DTBO) $(BOARD_INCLUDE_RECOVERY_ACPIO) \\
@@ -1046,10 +1047,20 @@ diff --git a/core/Makefile b/core/Makefile
  diff_tool := $(HOST_OUT_EXECUTABLES)/bsdiff
  else
  diff_tool := $(HOST_OUT_EXECUTABLES)/imgdiff
+@@ -6097,6 +6102,9 @@ endif
+ ifeq ($(BOARD_RAMDISK_USE_LZMA),true)
+ \techo \"lzma_ramdisks=true\" >> $@
+ endif
++ifeq ($(BOARD_RAMDISK_USE_ZSTD),true)
++\techo \"zstd_ramdisks=true\" >> $@
++endif
+ ifneq ($(INSTALLED_VENDOR_BOOTIMAGE_TARGET),)
+ \techo \"vendor_boot=true\" >> $@
+ \techo \"vendor_boot_size=$(BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE)\" >> $@
 diff --git a/core/config.mk b/core/config.mk
 --- a/core/config.mk
 +++ b/core/config.mk
-@@ -712,6 +712,7 @@
+@@ -712,6 +712,7 @@ MKBOOTFS := $(HOST_OUT_EXECUTABLES)/mkbootfs$(HOST_EXECUTABLE_SUFFIX)
  MINIGZIP := $(GZIP)
  LZ4 := $(HOST_OUT_EXECUTABLES)/lz4$(HOST_EXECUTABLE_SUFFIX)
  LZMA := prebuilts/tools-lineage/linux-x86/bin/lzma
