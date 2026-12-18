@@ -1,0 +1,83 @@
+name: Rust CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.toml', '**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Unit tests
+        run: cargo test --workspace --verbose
+
+      - name: Build release binaries
+        run: cargo build --workspace --release
+
+      - name: Generate and verify device tree
+        run: |
+          rm -rf /tmp/x6871-gen
+          ./target/release/x6871-tool generate /tmp/x6871-gen
+          ./target/release/x6871-tool validate /tmp/x6871-gen
+          ./target/release/x6871-tool print-spec
+          if [ -d device ]; then
+            diff -ru device /tmp/x6871-gen/device
+          fi
+
+      - name: Verify real X6871 binary blobs and ko patchers
+        run: |
+          mkdir -p /tmp/blobs/device/infinix/Infinix-X6871/recovery/root/lib/modules
+          mkdir -p /tmp/blobs/device/transsion/mt6895-common/prebuilt
+          mkdir -p /tmp/blobs/device/transsion/mt6895-common/recovery/root/system/bin/hw
+          curl -sfL -o /tmp/blobs/device/transsion/mt6895-common/prebuilt/empty_recovery.cpio.zst \
+            "https://raw.githubusercontent.com/transsion-custom-recovery-6-12/twrp-device_transsion_mt6895-common/a59f739ba585209b806f00242f0d495f42542d53/prebuilt/empty_recovery.cpio.zst"
+          curl -sfL -o /tmp/blobs/device/transsion/mt6895-common/recovery/root/system/bin/hw/android.hardware.boot-service.mtk_recovery \
+            "https://raw.githubusercontent.com/transsion-custom-recovery-6-12/twrp-device_transsion_mt6895-common/a59f739ba585209b806f00242f0d495f42542d53/recovery/root/system/bin/hw/android.hardware.boot-service.mtk_recovery"
+          curl -sfL -o /tmp/blobs/device/infinix/Infinix-X6871/recovery/root/lib/modules/adaptive-ts.ko \
+            "https://raw.githubusercontent.com/transsion-custom-recovery-6-12/twrp-device_infinix_Infinix-X6871/f0c9e1bc1350348a781f519e6aea55a24eb866a8/recovery/root/lib/modules/adaptive-ts.ko"
+          curl -sfL -o /tmp/blobs/device/infinix/Infinix-X6871/recovery/root/lib/modules/tran_richtap_haptic_hv.ko \
+            "https://raw.githubusercontent.com/transsion-custom-recovery-6-12/twrp-device_infinix_Infinix-X6871/f0c9e1bc1350348a781f519e6aea55a24eb866a8/recovery/root/lib/modules/tran_richtap_haptic_hv.ko"
+          ./target/release/x6871-tool verify-blobs /tmp/blobs
+          ./target/release/x6871-tool check-ko /tmp/blobs/device/infinix/Infinix-X6871/recovery/root/lib/modules
+
+      - name: Upload Linux tools and generated tree
+        uses: actions/upload-artifact@v4
+        with:
+          name: x6871-rust-tools-linux-x86_64
+          path: |
+            target/release/x6871-tool
+            target/release/ko-patcher
+            target/release/mtk-plpath-utils
+            /tmp/x6871-gen/device
+          if-no-files-found: error

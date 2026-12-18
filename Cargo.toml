@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/x6871-core",
+    "crates/x6871-init",
+    "crates/mtk-plpath-utils",
+    "crates/ko-patcher",
+    "crates/x6871-tool",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

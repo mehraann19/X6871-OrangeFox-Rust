@@ -1,0 +1,137 @@
+name: Build OrangeFox X6871
+
+on:
+  workflow_dispatch:
+    inputs:
+      orangefox_branch:
+        description: OrangeFox manifest branch
+        default: fox_16.0
+        required: true
+      lunch_target:
+        description: Lunch target
+        default: twrp_X6871-bp2a-eng
+        required: true
+
+env:
+  X6871_SRC_SHA: f0c9e1bc1350348a781f519e6aea55a24eb866a8
+  COMMON_SRC_SHA: a59f739ba585209b806f00242f0d495f42542d53
+  USE_CCACHE: "1"
+  CCACHE_EXEC: /usr/bin/ccache
+  CCACHE_DIR: /mnt/ccache
+  CCACHE_MAXSIZE: 8G
+  ALLOW_MISSING_DEPENDENCIES: "true"
+  LC_ALL: C
+
+jobs:
+  build-orangefox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free runner disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/local/share/boost /usr/local/share/chromium /usr/local/aws-cli
+          sudo apt-get clean
+          sudo mkdir -p /mnt/fox /mnt/ccache
+          sudo chown -R "$USER:$USER" /mnt/fox /mnt/ccache
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf imagemagick libelf-dev liblz4-tool libncurses6 \
+            libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool \
+            squashfs-tools xsltproc zip zlib1g-dev zstd python3 repo
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo and ccache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/
+            target/
+            /mnt/ccache
+          key: ofox-x6871-${{ inputs.orangefox_branch }}-${{ hashFiles('**/Cargo.toml') }}
+          restore-keys: |
+            ofox-x6871-${{ inputs.orangefox_branch }}-
+
+      - name: Build and validate Rust tooling
+        run: |
+          cargo test --workspace
+          cargo build --workspace --release
+          ./target/release/x6871-tool generate /tmp/x6871-tree
+          ./target/release/x6871-tool validate /tmp/x6871-tree
+
+      - name: Sync OrangeFox manifest
+        working-directory: /mnt/fox
+        run: |
+          git config --global user.name "ci-builder"
+          git config --global user.email "ci-builder@local"
+          git config --global color.ui false
+          repo init --depth=1 -u https://gitlab.com/OrangeFox/Manifest.git -b "${{ inputs.orangefox_branch }}"
+          repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j"$(nproc)"
+          df -h
+
+      - name: Stage X6871 prebuilts and Rust device tree
+        run: |
+          mkdir -p /tmp/upstream
+          git clone --filter=blob:none --no-checkout \
+            https://github.com/transsion-custom-recovery-6-12/twrp-device_infinix_Infinix-X6871.git /tmp/upstream/x6871
+          git -C /tmp/upstream/x6871 checkout "$X6871_SRC_SHA"
+          git clone --filter=blob:none --no-checkout \
+            https://github.com/transsion-custom-recovery-6-12/twrp-device_transsion_mt6895-common.git /tmp/upstream/common
+          git -C /tmp/upstream/common checkout "$COMMON_SRC_SHA"
+
+          DEV=/mnt/fox/device/infinix/Infinix-X6871
+          COM=/mnt/fox/device/transsion/mt6895-common
+          mkdir -p "$DEV" "$COM"
+
+          rsync -a /tmp/upstream/x6871/prebuilt "$DEV/"
+          rsync -a /tmp/upstream/x6871/recovery "$DEV/"
+          rsync -a /tmp/upstream/common/prebuilt "$COM/"
+          rsync -a /tmp/upstream/common/recovery "$COM/"
+
+          rsync -a /tmp/x6871-tree/device/infinix/Infinix-X6871/ "$DEV/"
+          rsync -a /tmp/x6871-tree/device/transsion/mt6895-common/ "$COM/"
+
+          mkdir -p "$DEV/init/src" "$COM/mtk_plpath_utils/src"
+          cp crates/x6871-init/src/lib.rs "$DEV/init/src/lib.rs"
+          cp crates/mtk-plpath-utils/src/lib.rs "$COM/mtk_plpath_utils/src/lib.rs"
+          cp crates/mtk-plpath-utils/src/main.rs "$COM/mtk_plpath_utils/src/main.rs"
+
+          ./target/release/x6871-tool validate /mnt/fox
+          ./target/release/x6871-tool verify-blobs /mnt/fox
+          ./target/release/x6871-tool patch-ko "$DEV/recovery/root/lib/modules"
+          ./target/release/x6871-tool apply-patches /mnt/fox /mnt/fox
+
+      - name: Build OrangeFox vendor_boot.img
+        working-directory: /mnt/fox
+        run: |
+          export FOX_BUILD_DEVICE=Infinix-X6871
+          bash -c '
+            set -e
+            source build/envsetup.sh
+            lunch "${{ inputs.lunch_target }}"
+            mka vendorbootimage
+          '
+          ls -lh out/target/product/Infinix-X6871/vendor_boot.img
+          out/host/linux-x86/bin/avbtool verify_image \
+            --image out/target/product/Infinix-X6871/vendor_boot.img
+          sha256sum out/target/product/Infinix-X6871/vendor_boot.img | tee out/target/product/Infinix-X6871/vendor_boot.img.sha256
+
+      - name: Upload vendor_boot.img artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrangeFox-X6871-vendor_boot
+          path: |
+            /mnt/fox/out/target/product/Infinix-X6871/vendor_boot.img
+            /mnt/fox/out/target/product/Infinix-X6871/vendor_boot.img.sha256
+          if-no-files-found: error

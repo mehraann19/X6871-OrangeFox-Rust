@@ -1,0 +1,9 @@
+[package]
+name = "x6871-tool"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ko-patcher = { path = "../ko-patcher" }
+x6871-core = { path = "../x6871-core" }

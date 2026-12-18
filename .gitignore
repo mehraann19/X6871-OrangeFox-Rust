@@ -1,0 +1,10 @@
+/target
+/out
+/tmp
+*.log
+*.img
+*.zip
+*.cpio
+*.bak
+.DS_Store
+Thumbs.db
