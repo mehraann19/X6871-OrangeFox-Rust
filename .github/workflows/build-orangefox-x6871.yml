@@ -17,8 +17,7 @@ env:
   COMMON_SRC_SHA: a59f739ba585209b806f00242f0d495f42542d53
   USE_CCACHE: "1"
   CCACHE_EXEC: /usr/bin/ccache
-  CCACHE_DIR: /mnt/ccache
-  CCACHE_MAXSIZE: 8G
+  CCACHE_MAXSIZE: 4G
   ALLOW_MISSING_DEPENDENCIES: "true"
   LC_ALL: C
 
@@ -30,15 +29,57 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Free runner disk space
+      - name: Inspect and maximize runner disk space
+        id: disk
         run: |
+          {
+            echo "### Initial disk"
+            echo '```'
+            lsblk -o NAME,SIZE,TYPE,MOUNTPOINT
+            df -h
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          lsblk -o NAME,SIZE,TYPE,MOUNTPOINT
           df -h
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          sudo rm -rf /usr/local/share/boost /usr/local/share/chromium /usr/local/aws-cli
+
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift \
+            /usr/local/share/boost \
+            /usr/local/share/chromium \
+            /usr/local/aws-cli \
+            /opt/az \
+            /usr/local/julia* \
+            /usr/local/lib/node_modules \
+            /usr/share/miniconda \
+            /opt/pipx \
+            /usr/local/share/powershell
           sudo docker system prune -af || true
           sudo apt-get clean
-          sudo mkdir -p /mnt/fox /mnt/ccache
-          sudo chown -R "$USER:$USER" /mnt/fox /mnt/ccache
+
+          ROOT_AVAIL=$(df -Pk / | awk 'NR==2 {print $4}')
+          MNT_AVAIL=$(df -Pk /mnt | awk 'NR==2 {print $4}')
+          if [ "$MNT_AVAIL" -gt "$ROOT_AVAIL" ]; then
+            FOX_ROOT=/mnt/fox
+            CCACHE_DIR=/mnt/ccache
+          else
+            FOX_ROOT=/home/runner/fox
+            CCACHE_DIR=/home/runner/ccache
+          fi
+          sudo mkdir -p "$FOX_ROOT" "$CCACHE_DIR"
+          sudo chown -R "$USER:$USER" "$FOX_ROOT" "$CCACHE_DIR"
+          echo "FOX_ROOT=$FOX_ROOT" >> "$GITHUB_ENV"
+          echo "CCACHE_DIR=$CCACHE_DIR" >> "$GITHUB_ENV"
+
+          {
+            echo "### After cleanup (FOX_ROOT=$FOX_ROOT)"
+            echo '```'
+            df -h
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           df -h
 
       - name: Install build dependencies
@@ -62,7 +103,7 @@ jobs:
           path: |
             ~/.cargo/registry/
             target/
-            /mnt/ccache
+            ${{ env.CCACHE_DIR }}
           key: ofox-x6871-${{ inputs.orangefox_branch }}-${{ hashFiles('**/Cargo.toml') }}
           restore-keys: |
             ofox-x6871-${{ inputs.orangefox_branch }}-
@@ -74,15 +115,95 @@ jobs:
           ./target/release/x6871-tool generate /tmp/x6871-tree
           ./target/release/x6871-tool validate /tmp/x6871-tree
 
-      - name: Sync OrangeFox manifest
-        working-directory: /mnt/fox
+      - name: Initialize slim OrangeFox manifest and sync
         run: |
+          set -e
+          mkdir -p "$FOX_ROOT/.repo/local_manifests"
+          cd "$FOX_ROOT"
           git config --global user.name "ci-builder"
           git config --global user.email "ci-builder@local"
           git config --global color.ui false
-          repo init --depth=1 -u https://gitlab.com/OrangeFox/Manifest.git -b "${{ inputs.orangefox_branch }}"
-          repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j"$(nproc)"
+
+          repo init --depth=1 --no-clone-bundle \
+            -u https://gitlab.com/OrangeFox/Manifest.git \
+            -b "${{ inputs.orangefox_branch }}"
+
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          manifest_dir = pathlib.Path(".repo/manifests")
+          removed = set()
+          for fname in ("remove-minimal.xml", "twrp-default.xml", "fox.xml"):
+              ef = manifest_dir / fname
+              if ef.exists():
+                  for el in ET.parse(ef).getroot().findall("remove-project"):
+                      name = el.get("name")
+                      if name:
+                          removed.add(name)
+
+          default_xml = manifest_dir / "default.xml"
+          root = ET.parse(default_xml).getroot()
+          drop_prefixes = (
+              "cts",
+              "developers/",
+              "device/amlogic/",
+              "device/generic/art",
+              "device/generic/car",
+              "device/generic/goldfish",
+              "device/generic/trusty",
+              "device/generic/x86",
+              "device/google/atv",
+              "device/google/cuttlefish",
+              "device/google/trout",
+              "device/google_car",
+              "device/linaro/",
+              "device/sample",
+              "platform/cts",
+              "platform/developers/",
+              "tools/tradefederation",
+              "trusty/",
+          )
+          drop_names = []
+          for p in root.findall("project"):
+              name = p.get("name", "")
+              path = p.get("path", "")
+              if name in removed:
+                  continue
+              if "darwin" in path or "windows" in path:
+                  drop_names.append(name)
+              elif path.startswith(drop_prefixes) or name.startswith(drop_prefixes):
+                  drop_names.append(name)
+
+          # Keep anything OrangeFox overlays in twrp-default.xml / fox.xml
+          keep = set()
+          for extra in ("twrp-default.xml", "fox.xml"):
+              ef = manifest_dir / extra
+              if ef.exists():
+                  for p in ET.parse(ef).getroot().findall("project"):
+                      keep.add(p.get("name", ""))
+
+          lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<manifest>']
+          seen = set()
+          for name in sorted(drop_names):
+              if name in keep or name in seen:
+                  continue
+              seen.add(name)
+              lines.append(f'  <remove-project name="{name}" />')
+          lines.append('</manifest>\n')
+          out = pathlib.Path(".repo/local_manifests/slim.xml")
+          out.write_text("\n".join(lines), encoding="utf-8")
+          print(f"slim.xml: removed {len(seen)} non-recovery projects")
+          PY
+
+          repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j"$(nproc)"
           df -h
+          du -sh "$FOX_ROOT/.repo" "$FOX_ROOT"/* 2>/dev/null | sort -hr | head -n 25 || true
+          {
+            echo "### Post-sync disk usage"
+            echo '```'
+            df -h
+            du -sh "$FOX_ROOT/.repo" "$FOX_ROOT"/* 2>/dev/null | sort -hr | head -n 25 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Stage X6871 prebuilts and Rust device tree
         run: |
@@ -94,8 +215,8 @@ jobs:
             https://github.com/transsion-custom-recovery-6-12/twrp-device_transsion_mt6895-common.git /tmp/upstream/common
           git -C /tmp/upstream/common checkout "$COMMON_SRC_SHA"
 
-          DEV=/mnt/fox/device/infinix/Infinix-X6871
-          COM=/mnt/fox/device/transsion/mt6895-common
+          DEV="$FOX_ROOT/device/infinix/Infinix-X6871"
+          COM="$FOX_ROOT/device/transsion/mt6895-common"
           mkdir -p "$DEV" "$COM"
 
           rsync -a /tmp/upstream/x6871/prebuilt "$DEV/"
@@ -111,14 +232,18 @@ jobs:
           cp crates/mtk-plpath-utils/src/lib.rs "$COM/mtk_plpath_utils/src/lib.rs"
           cp crates/mtk-plpath-utils/src/main.rs "$COM/mtk_plpath_utils/src/main.rs"
 
-          ./target/release/x6871-tool validate /mnt/fox
-          ./target/release/x6871-tool verify-blobs /mnt/fox
+          ./target/release/x6871-tool validate "$FOX_ROOT"
+          ./target/release/x6871-tool verify-blobs "$FOX_ROOT"
           ./target/release/x6871-tool patch-ko "$DEV/recovery/root/lib/modules"
-          ./target/release/x6871-tool apply-patches /mnt/fox /mnt/fox
+          ./target/release/x6871-tool apply-patches "$FOX_ROOT" "$FOX_ROOT"
+          rm -rf /tmp/upstream
+          # Reclaim .repo object storage after patches are applied
+          rm -rf "$FOX_ROOT/.repo/projects" "$FOX_ROOT/.repo/project-objects"
+          df -h
 
       - name: Build OrangeFox vendor_boot.img
-        working-directory: /mnt/fox
         run: |
+          cd "$FOX_ROOT"
           export FOX_BUILD_DEVICE=Infinix-X6871
           bash -c '
             set -e
@@ -126,13 +251,13 @@ jobs:
             lunch "${{ inputs.lunch_target }}"
             mka vendorbootimage
           '
-          OUT=/mnt/fox/out/target/product/Infinix-X6871
+          OUT="$FOX_ROOT/out/target/product/Infinix-X6871"
           ls -lh "$OUT/vendor_boot.img"
-          /mnt/fox/out/host/linux-x86/bin/avbtool verify_image --image "$OUT/vendor_boot.img"
+          "$FOX_ROOT/out/host/linux-x86/bin/avbtool" verify_image --image "$OUT/vendor_boot.img"
           sha256sum "$OUT/vendor_boot.img" | tee "$OUT/vendor_boot.img.sha256"
 
           mkdir -p /tmp/vb_inspect
-          /mnt/fox/out/host/linux-x86/bin/unpack_bootimg \
+          "$FOX_ROOT/out/host/linux-x86/bin/unpack_bootimg" \
             --boot_img "$OUT/vendor_boot.img" \
             --out /tmp/vb_inspect | tee "$OUT/vendor_boot_unpack.txt"
           ls -lh /tmp/vb_inspect | tee -a "$OUT/vendor_boot_unpack.txt"
@@ -157,7 +282,7 @@ jobs:
         with:
           name: OrangeFox-X6871-vendor_boot
           path: |
-            /mnt/fox/out/target/product/Infinix-X6871/vendor_boot.img
-            /mnt/fox/out/target/product/Infinix-X6871/vendor_boot.img.sha256
-            /mnt/fox/out/target/product/Infinix-X6871/vendor_boot_unpack.txt
+            ${{ env.FOX_ROOT }}/out/target/product/Infinix-X6871/vendor_boot.img
+            ${{ env.FOX_ROOT }}/out/target/product/Infinix-X6871/vendor_boot.img.sha256
+            ${{ env.FOX_ROOT }}/out/target/product/Infinix-X6871/vendor_boot_unpack.txt
           if-no-files-found: error
