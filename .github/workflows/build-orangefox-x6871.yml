@@ -142,69 +142,108 @@ jobs:
             -b "${{ inputs.orangefox_branch }}"
 
           python3 - <<'PY'
-          import pathlib, xml.etree.ElementTree as ET
-          manifest_dir = pathlib.Path(".repo/manifests")
-          removed = set()
-          for fname in ("remove-minimal.xml", "twrp-default.xml", "fox.xml"):
-              ef = manifest_dir / fname
-              if ef.exists():
-                  for el in ET.parse(ef).getroot().findall("remove-project"):
-                      name = el.get("name")
-                      if name:
-                          removed.add(name)
-
-          default_xml = manifest_dir / "default.xml"
-          root = ET.parse(default_xml).getroot()
-          drop_prefixes = (
+          import pathlib
+          drop_paths = [
               "cts",
-              "developers/",
-              "device/amlogic/",
-              "device/generic/art",
-              "device/generic/car",
-              "device/generic/goldfish",
-              "device/generic/trusty",
-              "device/generic/x86",
-              "device/google/atv",
-              "device/google/cuttlefish",
-              "device/google/trout",
-              "device/google_car",
-              "device/linaro/",
-              "device/sample",
-              "platform/cts",
-              "platform/developers/",
-              "tools/tradefederation",
-              "trusty/",
-          )
-          drop_names = []
-          for p in root.findall("project"):
-              name = p.get("name", "")
-              path = p.get("path", "")
-              if name in removed:
-                  continue
-              if "darwin" in path or "windows" in path:
-                  drop_names.append(name)
-              elif path.startswith(drop_prefixes) or name.startswith(drop_prefixes):
-                  drop_names.append(name)
-
-          # Keep anything OrangeFox overlays in twrp-default.xml / fox.xml
-          keep = set()
-          for extra in ("twrp-default.xml", "fox.xml"):
-              ef = manifest_dir / extra
-              if ef.exists():
-                  for p in ET.parse(ef).getroot().findall("project"):
-                      keep.add(p.get("name", ""))
-
+              "sdk",
+              "device/xiaomi/mondrian",
+              "device/xiaomi/sm84xx-common",
+              "device/qcom/twrp-common",
+              "kernel/prebuilts/6.1/arm64",
+              "kernel/prebuilts/6.6/arm64",
+              "kernel/prebuilts/6.12/arm64",
+              "kernel/prebuilts/common-modules/trusty/6.6/arm64",
+              "kernel/prebuilts/common-modules/trusty/6.12/arm64",
+              "prebuilts/abi-dumps/ndk",
+              "prebuilts/abi-dumps/platform",
+              "prebuilts/abi-dumps/vndk",
+              "prebuilts/bazel/darwin-x86_64",
+              "prebuilts/gradle-plugin",
+              "prebuilts/jdk/jdk8",
+              "prebuilts/module_sdk/AdServices",
+              "prebuilts/module_sdk/AppSearch",
+              "prebuilts/module_sdk/Bluetooth",
+              "prebuilts/module_sdk/ConfigInfrastructure",
+              "prebuilts/module_sdk/CrashRecovery",
+              "prebuilts/module_sdk/DeviceLock",
+              "prebuilts/module_sdk/HealthFitness",
+              "prebuilts/module_sdk/OnDevicePersonalization",
+              "prebuilts/module_sdk/Profiling",
+              "prebuilts/module_sdk/RemoteKeyProvisioning",
+              "prebuilts/module_sdk/Uwb",
+              "prebuilts/sdk",
+              "prebuilts/vndk/v30",
+              "prebuilts/vndk/v32",
+              "prebuilts/vndk/v33",
+              "prebuilts/vndk/v34",
+              "packages/modules/AdServices",
+              "packages/modules/AppSearch",
+              "packages/modules/Bluetooth",
+              "packages/modules/ConfigInfrastructure",
+              "packages/modules/CrashRecovery",
+              "packages/modules/DeviceLock",
+              "packages/modules/HealthFitness",
+              "packages/modules/ImsMedia",
+              "packages/modules/IntentResolver",
+              "packages/modules/OnDevicePersonalization",
+              "packages/modules/Permission",
+              "packages/modules/Profiling",
+              "packages/modules/RemoteKeyProvisioning",
+              "packages/modules/Scheduling",
+              "packages/modules/SdkExtensions",
+              "packages/modules/StatsD",
+              "packages/modules/Telephony",
+              "packages/modules/UprobeStats",
+              "packages/modules/Uwb",
+              "packages/providers/ContactsKeysProvider",
+              "packages/providers/MediaProvider",
+              "packages/screensavers/Basic",
+              "packages/screensavers/PhotoTable",
+              "packages/services/Telecomm",
+              "frameworks/libs/binary_translation",
+              "frameworks/libs/gsma_services",
+              "frameworks/opt/net/ims",
+              "frameworks/opt/net/voip",
+              "frameworks/opt/telephony",
+              "hardware/google/aemu",
+              "hardware/nxp/keymint",
+              "hardware/nxp/uwb",
+              "hardware/nxp/weaver",
+              "hardware/qcom/wlan",
+              "external/grpc-grpc-java",
+              "external/kotlin-compose-compiler",
+              "external/kotlinc",
+              "external/libdav1d",
+              "external/libgav1",
+              "external/noto-fonts",
+              "external/pandora/avatar",
+              "external/skia",
+              "external/trusty/arm-trusted-firmware",
+              "external/trusty/bootloader",
+              "external/trusty/headers",
+              "external/trusty/lk",
+              "external/trusty/musl",
+              "test/app_compat/csuite",
+              "test/dittosuite",
+              "test/robolectric-extensions",
+              "test/suite_harness",
+              "test/vts",
+              "test/vts-testcase/hal",
+              "tools/content_addressed_storage/prebuilts",
+              "tools/deviceinfra/prebuilts",
+              "tools/loganalysis",
+              "tools/netsim",
+              "tools/test/mobly_snippets",
+              "tools/tradefederation/contrib",
+              "tools/tradefederation/core",
+          ]
           lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<manifest>']
-          seen = set()
-          for name in sorted(drop_names):
-              if name in keep or name in seen:
-                  continue
-              seen.add(name)
-              lines.append(f'  <remove-project name="{name}" optional="true" />')
+          for p in drop_paths:
+              lines.append(f'  <remove-project path="{p}" optional="true" />')
           lines.append('</manifest>\n')
           out = pathlib.Path(".repo/local_manifests/slim.xml")
           out.write_text("\n".join(lines), encoding="utf-8")
-          print(f"slim.xml: removed {len(seen)} non-recovery projects")
+          print(f"slim.xml: removing {len(drop_paths)} non-recovery projects by path")
           PY
 
           repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j"$(nproc)" || {
