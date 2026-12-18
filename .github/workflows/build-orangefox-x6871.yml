@@ -46,7 +46,7 @@ jobs:
             /usr/share/dotnet \
             /usr/local/lib/android \
             /opt/ghc \
-            /opt/hostedtoolcache/CodeQL \
+            /opt/hostedtoolcache \
             /usr/share/swift \
             /usr/local/share/boost \
             /usr/local/share/chromium \
@@ -56,9 +56,22 @@ jobs:
             /usr/local/lib/node_modules \
             /usr/share/miniconda \
             /opt/pipx \
-            /usr/local/share/powershell
+            /usr/local/share/powershell \
+            /usr/local/share/vcpkg \
+            /usr/share/maven \
+            /usr/share/gradle \
+            /usr/share/sbt \
+            /usr/share/kotlinc \
+            /usr/lib/mono \
+            /usr/share/fonts \
+            /usr/share/mysql \
+            /usr/share/postgresql \
+            /opt/mssql-tools* \
+            /var/cache/apt/archives/*
           sudo docker system prune -af || true
           sudo apt-get clean
+          free -h
+          sudo du -xh --max-depth=2 /usr /opt /var 2>/dev/null | sort -hr | head -n 15 || true
 
           ROOT_AVAIL=$(df -Pk / | awk 'NR==2 {print $4}')
           MNT_AVAIL=$(df -Pk /mnt | awk 'NR==2 {print $4}')
@@ -187,14 +200,19 @@ jobs:
               if name in keep or name in seen:
                   continue
               seen.add(name)
-              lines.append(f'  <remove-project name="{name}" />')
+              lines.append(f'  <remove-project name="{name}" optional="true" />')
           lines.append('</manifest>\n')
           out = pathlib.Path(".repo/local_manifests/slim.xml")
           out.write_text("\n".join(lines), encoding="utf-8")
           print(f"slim.xml: removed {len(seen)} non-recovery projects")
           PY
 
-          repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j"$(nproc)"
+          repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j"$(nproc)" || {
+            echo "=== Sync failed; capturing disk state ==="
+            df -h
+            du -sh "$FOX_ROOT/.repo" "$FOX_ROOT"/* 2>/dev/null | sort -hr | head -n 25 || true
+            exit 1
+          }
           df -h
           du -sh "$FOX_ROOT/.repo" "$FOX_ROOT"/* 2>/dev/null | sort -hr | head -n 25 || true
           {
