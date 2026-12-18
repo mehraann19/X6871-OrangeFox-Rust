@@ -192,23 +192,37 @@ jobs:
           ./target/release/x6871-tool verify-blobs "$FOX_ROOT"
           ./target/release/x6871-tool patch-ko "$DEV/recovery/root/lib/modules"
           ./target/release/x6871-tool apply-patches "$FOX_ROOT" "$FOX_ROOT"
-          rm -rf /tmp/upstream
+          rm -rf /tmp/upstream "$FOX_ROOT/.repo/projects" "$FOX_ROOT/.repo/project-objects"
+          df -h /
 
-      - name: Set Swap Space
-        uses: pierotofy/set-swap-space@master
-        with:
-          swap-size-gb: 12
+      - name: Configure 16 GB swapfile
+        run: |
+          set -e
+          sudo swapoff -a || true
+          sudo rm -f /swapfile /mnt/swapfile
+          sudo fallocate -l 16G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+          df -h /
 
       - name: Build OrangeFox vendor_boot.img
         id: build
         run: |
           cd "$FOX_ROOT"
           export FOX_BUILD_DEVICE=Infinix-X6871
+          # Reserve 1 core for the runner agent heartbeat during heavy Clang/Rust links.
+          JOBS=$(nproc --all)
+          if [ "$JOBS" -gt 2 ]; then JOBS=$((JOBS - 1)); fi
+          echo "Building with JOBS=$JOBS"
           set +e
           source build/envsetup.sh
           set -eo pipefail
           lunch "${{ inputs.lunch_target }}"
-          mka adbd vendorbootimage -j"$(nproc --all)" 2>&1 | tee /home/runner/build.log
+          mka vendorbootimage -j"$JOBS" 2>&1 | tee /home/runner/build.log
+          df -h /
+          free -h
 
       - name: Report ccache hit rate
         id: ccache-stats
