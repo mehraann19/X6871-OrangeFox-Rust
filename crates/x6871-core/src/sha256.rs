@@ -18,7 +18,7 @@ pub fn digest(data: &[u8]) -> [u8; 32] {
     let bit_len = (data.len() as u64).wrapping_mul(8);
 
     let full_len = data.len() & !63;
-    for chunk in data[..full_len].chunks_exact(64) {
+    for chunk in data[..full_len].as_chunks::<64>().0 {
         compress(&mut state, chunk);
     }
 
@@ -29,7 +29,7 @@ pub fn digest(data: &[u8]) -> [u8; 32] {
 
     let pad_len = if rem.len() < 56 { 64 } else { 128 };
     tail[pad_len - 8..pad_len].copy_from_slice(&bit_len.to_be_bytes());
-    for chunk in tail[..pad_len].chunks_exact(64) {
+    for chunk in tail[..pad_len].as_chunks::<64>().0 {
         compress(&mut state, chunk);
     }
 
@@ -54,7 +54,7 @@ pub fn digest_hex(data: &[u8]) -> String {
     hex(&digest(data))
 }
 
-fn compress(state: &mut [u32; 8], block: &[u8]) {
+fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
     let mut w = [0u32; 64];
     for i in 0..16 {
         w[i] = u32::from_be_bytes([
