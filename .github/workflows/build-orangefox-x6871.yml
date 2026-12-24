@@ -13,11 +13,11 @@ on:
         required: true
       use_slim_manifest:
         description: Apply slim.xml to drop non-recovery projects
-        default: false
+        default: true
         type: boolean
       release:
         description: Publish output to GitHub Releases
-        default: false
+        default: true
         type: boolean
 
 env:
@@ -27,7 +27,7 @@ env:
   CCACHE_EXEC: /usr/bin/ccache
   CCACHE_DIR: /home/runner/ccache
   CCACHE_BASEDIR: /home/runner/fox
-  CCACHE_MAXSIZE: 5G
+  CCACHE_MAXSIZE: 4G
   CCACHE_COMPRESS: "1"
   CCACHE_COMPRESSLEVEL: "6"
   CCACHE_COMPILERCHECK: content
@@ -46,18 +46,72 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Cleanup runner disk
+      - name: Deep cleanup runner disk (~135 GB free)
         run: |
           df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
-            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
-          sudo docker image prune --all --force || true
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /home/runner/.dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache \
+            /usr/share/swift \
+            /usr/local/share/boost \
+            /usr/local/share/chromium \
+            /usr/local/aws-cli \
+            /usr/local/aws-sam-cli \
+            /opt/az \
+            /usr/share/az_* \
+            /usr/local/julia* \
+            /usr/local/lib/node_modules \
+            /usr/local/n \
+            /usr/share/miniconda \
+            /opt/pipx \
+            /usr/local/share/powershell \
+            /usr/local/share/vcpkg \
+            /usr/local/share/edge_driver \
+            /usr/local/share/gecko_driver \
+            /usr/local/share/chromedriver* \
+            /usr/share/rust \
+            /usr/share/maven \
+            /usr/share/gradle* \
+            /usr/share/sbt \
+            /usr/share/kotlinc \
+            /usr/lib/mono \
+            /usr/lib/jvm \
+            /usr/lib/llvm-* \
+            /usr/lib/google-cloud-sdk \
+            /usr/lib/firefox \
+            /usr/lib/chromium* \
+            /usr/local/bin/kubectl \
+            /usr/local/bin/helm \
+            /usr/local/bin/minikube \
+            /usr/local/bin/terraform \
+            /usr/local/bin/packer \
+            /usr/local/bin/pulumi \
+            /usr/share/fonts \
+            /usr/share/mysql \
+            /usr/share/postgresql \
+            /opt/mssql-tools* \
+            /opt/microsoft \
+            /opt/google \
+            /opt/containerd \
+            /opt/actionarchivecache \
+            /var/cache/apt/archives/* \
+            /var/lib/snapd/cache/* \
+            /var/log/*.log \
+            /var/log/journal/*
+          sudo docker system prune -af --volumes || true
           sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
           mkdir -p /home/runner/fox /home/runner/ccache
           df -h /
+          free -h
+          swapon --show || true
           AVAIL_GB=$(df -BG / | awk 'NR==2 {sub("G","",$4); print $4}')
           echo "AVAIL_GB=$AVAIL_GB" >> "$GITHUB_ENV"
-          echo "### Free disk after cleanup: ${AVAIL_GB} GB" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Free disk after deep cleanup: ${AVAIL_GB} GB" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare build environment
         run: |
@@ -68,11 +122,13 @@ jobs:
             libncurses6 libssl-dev libxml2 libxml2-utils lz4 lzop pngcrush python3 \
             python-is-python3 rsync schedtool squashfs-tools unzip xsltproc zip \
             zlib1g-dev zstd aria2
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
           sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
           sudo chmod 755 /usr/local/bin/repo
           repo --version
 
-      - name: Install OpenJDK
+      - name: Install OpenJDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -125,8 +181,9 @@ jobs:
             cd "$FOX_ROOT"
             repo init --depth=1 --no-clone-bundle \
               -u https://gitlab.com/OrangeFox/Manifest.git -b fox_16.0
-            if [ "${{ inputs.use_slim_manifest }}" = "true" ] || [ "$AVAIL_GB" -lt 85 ]; then
+            if [ "${{ inputs.use_slim_manifest }}" = "true" ] || [ "$AVAIL_GB" -lt 115 ]; then
               mkdir -p .repo/local_manifests
+              # Keep test/app_compat/csuite because Soong references csuite_test.
               cat > .repo/local_manifests/slim.xml <<'XML'
           <?xml version="1.0" encoding="UTF-8"?>
           <manifest>
@@ -138,15 +195,59 @@ jobs:
             <remove-project path="kernel/prebuilts/6.1/arm64" optional="true" />
             <remove-project path="kernel/prebuilts/6.6/arm64" optional="true" />
             <remove-project path="kernel/prebuilts/6.12/arm64" optional="true" />
+            <remove-project path="kernel/prebuilts/common-modules/trusty/6.6/arm64" optional="true" />
+            <remove-project path="kernel/prebuilts/common-modules/trusty/6.12/arm64" optional="true" />
+            <remove-project path="prebuilts/abi-dumps/ndk" optional="true" />
+            <remove-project path="prebuilts/abi-dumps/platform" optional="true" />
+            <remove-project path="prebuilts/abi-dumps/vndk" optional="true" />
             <remove-project path="prebuilts/bazel/darwin-x86_64" optional="true" />
             <remove-project path="prebuilts/gradle-plugin" optional="true" />
             <remove-project path="prebuilts/jdk/jdk8" optional="true" />
+            <remove-project path="prebuilts/module_sdk/AdServices" optional="true" />
+            <remove-project path="prebuilts/module_sdk/AppSearch" optional="true" />
+            <remove-project path="prebuilts/module_sdk/Bluetooth" optional="true" />
+            <remove-project path="prebuilts/module_sdk/ConfigInfrastructure" optional="true" />
+            <remove-project path="prebuilts/module_sdk/CrashRecovery" optional="true" />
+            <remove-project path="prebuilts/module_sdk/DeviceLock" optional="true" />
+            <remove-project path="prebuilts/module_sdk/HealthFitness" optional="true" />
+            <remove-project path="prebuilts/module_sdk/OnDevicePersonalization" optional="true" />
+            <remove-project path="prebuilts/module_sdk/Profiling" optional="true" />
+            <remove-project path="prebuilts/module_sdk/RemoteKeyProvisioning" optional="true" />
+            <remove-project path="prebuilts/module_sdk/Uwb" optional="true" />
             <remove-project path="prebuilts/sdk" optional="true" />
+            <remove-project path="prebuilts/vndk/v30" optional="true" />
+            <remove-project path="prebuilts/vndk/v32" optional="true" />
+            <remove-project path="prebuilts/vndk/v33" optional="true" />
+            <remove-project path="prebuilts/vndk/v34" optional="true" />
+            <remove-project path="hardware/google/aemu" optional="true" />
+            <remove-project path="hardware/nxp/keymint" optional="true" />
+            <remove-project path="hardware/nxp/uwb" optional="true" />
+            <remove-project path="hardware/nxp/weaver" optional="true" />
+            <remove-project path="hardware/qcom/wlan" optional="true" />
+            <remove-project path="external/grpc-grpc-java" optional="true" />
+            <remove-project path="external/kotlin-compose-compiler" optional="true" />
+            <remove-project path="external/kotlinc" optional="true" />
+            <remove-project path="external/libdav1d" optional="true" />
+            <remove-project path="external/libgav1" optional="true" />
+            <remove-project path="external/pandora/avatar" optional="true" />
+            <remove-project path="external/trusty/arm-trusted-firmware" optional="true" />
+            <remove-project path="external/trusty/bootloader" optional="true" />
+            <remove-project path="external/trusty/headers" optional="true" />
+            <remove-project path="external/trusty/lk" optional="true" />
+            <remove-project path="external/trusty/musl" optional="true" />
+            <remove-project path="packages/screensavers/Basic" optional="true" />
+            <remove-project path="packages/screensavers/PhotoTable" optional="true" />
+            <remove-project path="packages/services/Telecomm" optional="true" />
             <remove-project path="test/dittosuite" optional="true" />
             <remove-project path="test/robolectric-extensions" optional="true" />
             <remove-project path="test/suite_harness" optional="true" />
             <remove-project path="test/vts" optional="true" />
             <remove-project path="test/vts-testcase/hal" optional="true" />
+            <remove-project path="tools/content_addressed_storage/prebuilts" optional="true" />
+            <remove-project path="tools/deviceinfra/prebuilts" optional="true" />
+            <remove-project path="tools/loganalysis" optional="true" />
+            <remove-project path="tools/netsim" optional="true" />
+            <remove-project path="tools/test/mobly_snippets" optional="true" />
             <remove-project path="tools/tradefederation/contrib" optional="true" />
             <remove-project path="tools/tradefederation/core" optional="true" />
           </manifest>
@@ -159,6 +260,7 @@ jobs:
             ./orangefox_sync.sh --branch "${{ inputs.orangefox_branch }}" --path "$FOX_ROOT"
           fi
           df -h /
+          du -sh "$FOX_ROOT/.repo" "$FOX_ROOT"/* 2>/dev/null | sort -hr | head -n 15 || true
 
       - name: Stage X6871 prebuilts and Rust device tree
         run: |
@@ -191,19 +293,20 @@ jobs:
           ./target/release/x6871-tool verify-blobs "$FOX_ROOT"
           ./target/release/x6871-tool patch-ko "$DEV/recovery/root/lib/modules"
           ./target/release/x6871-tool apply-patches "$FOX_ROOT" "$FOX_ROOT"
+
           rm -rf /tmp/upstream "$FOX_ROOT/.repo/projects" "$FOX_ROOT/.repo/project-objects"
+          echo "=== Disk after staging & dropping .repo objects ==="
           df -h /
 
-      - name: Configure 16 GB swapfile
+      - name: Configure 6 GB swapfile (plus built-in 3 GB zram0)
         run: |
           set -e
-          sudo swapoff -a || true
-          sudo rm -f /swapfile /mnt/swapfile
-          sudo fallocate -l 16G /swapfile
+          sudo fallocate -l 6G /swapfile
           sudo chmod 600 /swapfile
           sudo mkswap /swapfile
           sudo swapon /swapfile
           free -h
+          swapon --show
           df -h /
 
       - name: Build OrangeFox vendor_boot.img
@@ -211,15 +314,27 @@ jobs:
         run: |
           cd "$FOX_ROOT"
           export FOX_BUILD_DEVICE=Infinix-X6871
-          # Reserve 1 core for the runner agent heartbeat during heavy Clang/Rust links.
           JOBS=$(nproc --all)
           if [ "$JOBS" -gt 2 ]; then JOBS=$((JOBS - 1)); fi
           echo "Building with JOBS=$JOBS"
+
+          # Print live resource usage so drops/OOM/disk pressure are visible in logs.
+          (
+            while true; do
+              sleep 90
+              echo "[telemetry $(date -u +%H:%M:%S)] disk=$(df -h / | awk 'NR==2 {print $3"/"$2" ("$4" free, "$5")"}') mem=$(free -h | awk '/Mem:/ {print $3"/"$2" avail="$7}') swap=$(free -h | awk '/Swap:/ {print $3"/"$2}')"
+            done
+          ) &
+          TELEMETRY_PID=$!
+          trap 'kill "$TELEMETRY_PID" 2>/dev/null || true' EXIT
+
           set +e
           source build/envsetup.sh
           set -eo pipefail
           lunch "${{ inputs.lunch_target }}"
           mka vendorbootimage -j"$JOBS" 2>&1 | tee /home/runner/build.log
+
+          kill "$TELEMETRY_PID" 2>/dev/null || true
           df -h /
           free -h
 
