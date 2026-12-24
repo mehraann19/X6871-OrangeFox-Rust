@@ -121,18 +121,14 @@ jobs:
             git git-lfs gnupg gperf imagemagick libelf-dev libgl1-mesa-dev liblz4-tool \
             libncurses6 libssl-dev libxml2 libxml2-utils lz4 lzop pngcrush python3 \
             python-is-python3 rsync schedtool squashfs-tools unzip xsltproc zip \
-            zlib1g-dev zstd aria2
+            zlib1g-dev zstd aria2 openjdk-17-jdk-headless
           sudo apt-get clean
           sudo rm -rf /var/lib/apt/lists/*
+          echo "JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64" >> "$GITHUB_ENV"
+          java -version
           sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
           sudo chmod 755 /usr/local/bin/repo
           repo --version
-
-      - name: Install OpenJDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
