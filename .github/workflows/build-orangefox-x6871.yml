@@ -210,7 +210,6 @@ jobs:
             <remove-project path="prebuilts/module_sdk/Profiling" optional="true" />
             <remove-project path="prebuilts/module_sdk/RemoteKeyProvisioning" optional="true" />
             <remove-project path="prebuilts/module_sdk/Uwb" optional="true" />
-            <remove-project path="prebuilts/sdk" optional="true" />
             <remove-project path="prebuilts/vndk/v30" optional="true" />
             <remove-project path="prebuilts/vndk/v32" optional="true" />
             <remove-project path="prebuilts/vndk/v33" optional="true" />
