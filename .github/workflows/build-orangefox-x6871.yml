@@ -230,9 +230,6 @@ jobs:
             <remove-project path="external/trusty/headers" optional="true" />
             <remove-project path="external/trusty/lk" optional="true" />
             <remove-project path="external/trusty/musl" optional="true" />
-            <remove-project path="packages/screensavers/Basic" optional="true" />
-            <remove-project path="packages/screensavers/PhotoTable" optional="true" />
-            <remove-project path="packages/services/Telecomm" optional="true" />
             <remove-project path="test/dittosuite" optional="true" />
             <remove-project path="test/robolectric-extensions" optional="true" />
             <remove-project path="test/suite_harness" optional="true" />
