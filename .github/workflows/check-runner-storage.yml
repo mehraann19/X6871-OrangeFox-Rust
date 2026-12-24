@@ -1,0 +1,108 @@
+name: Check Runner Storage
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Initial disk, memory, CPU, and block layout
+        run: |
+          echo "=== CPU & RAM ==="
+          nproc --all
+          free -h
+          swapon --show || true
+          echo "=== LSBLK ==="
+          lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT
+          echo "=== DF -H ==="
+          df -h
+          echo "=== TOP-LEVEL / ==="
+          sudo du -xh --max-depth=1 / 2>/dev/null | sort -hr | head -n 30
+          echo "=== /usr ==="
+          sudo du -xh --max-depth=2 /usr 2>/dev/null | sort -hr | head -n 30
+          echo "=== /opt ==="
+          sudo du -xh --max-depth=2 /opt 2>/dev/null | sort -hr | head -n 30
+          echo "=== /var ==="
+          sudo du -xh --max-depth=2 /var 2>/dev/null | sort -hr | head -n 25
+          echo "=== /home/runner ==="
+          sudo du -xh --max-depth=2 /home/runner 2>/dev/null | sort -hr | head -n 20
+          echo "=== DOCKER ==="
+          sudo docker system df || true
+          echo "=== SNAP ==="
+          snap list || true
+          echo "=== FILES > 300M ==="
+          sudo find / -xdev -type f -size +300M -exec ls -lh {} + 2>/dev/null | sort -k5 -hr | head -n 40
+
+      - name: Safe deep cleanup
+        run: |
+          echo "=== CLEANING ==="
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache \
+            /usr/share/swift \
+            /usr/local/share/boost \
+            /usr/local/share/chromium \
+            /usr/local/aws-cli \
+            /opt/az \
+            /usr/local/julia* \
+            /usr/local/lib/node_modules \
+            /usr/share/miniconda \
+            /opt/pipx \
+            /usr/local/share/powershell \
+            /usr/local/share/vcpkg \
+            /usr/local/share/edge_driver \
+            /usr/local/share/gecko_driver \
+            /usr/local/share/chromedriver* \
+            /usr/share/rust \
+            /usr/share/maven \
+            /usr/share/gradle \
+            /usr/share/sbt \
+            /usr/share/kotlinc \
+            /usr/lib/mono \
+            /usr/lib/jvm \
+            /usr/lib/llvm-* \
+            /usr/lib/google-cloud-sdk \
+            /usr/lib/firefox \
+            /usr/lib/chromium* \
+            /usr/local/bin/kubectl \
+            /usr/local/bin/helm \
+            /usr/local/bin/minikube \
+            /usr/local/bin/terraform \
+            /usr/local/bin/packer \
+            /usr/local/bin/pulumi \
+            /usr/share/fonts \
+            /usr/share/mysql \
+            /usr/share/postgresql \
+            /opt/mssql-tools* \
+            /opt/microsoft \
+            /opt/google \
+            /opt/containerd \
+            /opt/actionarchivecache \
+            /var/cache/apt/archives/* \
+            /var/lib/snapd/cache/* \
+            /var/log/*.log \
+            /var/log/journal/*
+          sudo docker system prune -af --volumes || true
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          echo "=== DF -H AFTER CLEANUP ==="
+          df -h
+          echo "=== REMAINING TOP-LEVEL / ==="
+          sudo du -xh --max-depth=1 / 2>/dev/null | sort -hr | head -n 25
+          echo "=== REMAINING /usr ==="
+          sudo du -xh --max-depth=2 /usr 2>/dev/null | sort -hr | head -n 25
+          echo "=== REMAINING /opt ==="
+          sudo du -xh --max-depth=2 /opt 2>/dev/null | sort -hr | head -n 15
+          echo "=== REMAINING FILES > 200M ==="
+          sudo find / -xdev -type f -size +200M -exec ls -lh {} + 2>/dev/null | sort -k5 -hr | head -n 30
+          echo "=== SANITY CHECK CORE TOOLS ==="
+          git --version
+          python3 --version
+          curl --version | head -n 1
+          tar --version | head -n 1
+          sudo --version | head -n 1
