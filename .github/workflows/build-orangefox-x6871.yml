@@ -286,6 +286,20 @@ jobs:
           ./target/release/x6871-tool patch-ko "$DEV/recovery/root/lib/modules"
           ./target/release/x6871-tool apply-patches "$FOX_ROOT" "$FOX_ROOT"
 
+          # Filter empty-dest test-suite host lib entries (e.g. /lib64/libbase.so) emitted when cts/vts are omitted.
+          python3 - "$FOX_ROOT/build/make/core/tasks/tools/compatibility.mk" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          text = p.read_text(encoding="utf-8")
+          old = "host_shared_libs := $(call copy-many-files, $(COMPATIBILITY.$(test_suite_name).HOST_SHARED_LIBRARY.FILES))"
+          guard = "COMPATIBILITY.$(test_suite_name).HOST_SHARED_LIBRARY.FILES := $(foreach p,$(COMPATIBILITY.$(test_suite_name).HOST_SHARED_LIBRARY.FILES),$(if $(filter /%,$(call word-colon,2,$(p))),,$(p)))\n"
+          if old not in text:
+              raise SystemExit("compatibility.mk anchor not found")
+          if guard not in text:
+              p.write_text(text.replace(old, guard + old, 1), encoding="utf-8")
+              print("patched compatibility.mk HOST_SHARED_LIBRARY filter")
+          PY
+
           rm -rf /tmp/upstream "$FOX_ROOT/.repo/projects" "$FOX_ROOT/.repo/project-objects"
           echo "=== Disk after staging & dropping .repo objects ==="
           df -h /
