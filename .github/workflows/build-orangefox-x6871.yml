@@ -290,13 +290,13 @@ jobs:
           echo "=== Disk after staging & dropping .repo objects ==="
           df -h /
 
-      - name: Configure 6 GB swapfile (if needed)
+      - name: Configure 10 GB swapfile (if needed)
         run: |
           set -e
           CURRENT_SWAP_MB=$(free -m | awk '/Swap:/ {print $2}')
           echo "Current swap: ${CURRENT_SWAP_MB} MB"
-          if [ "$CURRENT_SWAP_MB" -lt 8192 ]; then
-            sudo fallocate -l 6G /swapfile-fox
+          if [ "$CURRENT_SWAP_MB" -lt 12288 ]; then
+            sudo fallocate -l 10G /swapfile-fox
             sudo chmod 600 /swapfile-fox
             sudo mkswap /swapfile-fox
             sudo swapon /swapfile-fox
