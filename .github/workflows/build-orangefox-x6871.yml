@@ -286,6 +286,22 @@ jobs:
           ./target/release/x6871-tool patch-ko "$DEV/recovery/root/lib/modules"
           ./target/release/x6871-tool apply-patches "$FOX_ROOT" "$FOX_ROOT"
 
+          # Drop test-suite task makefiles referencing omitted cts/vts/tradefed repos.
+          rm -f \
+            "$FOX_ROOT/build/make/core/tasks/prebuilt_tradefed.mk" \
+            "$FOX_ROOT/build/make/core/tasks/tradefed-tests-list.mk" \
+            "$FOX_ROOT/build/make/core/tasks/cts.mk" \
+            "$FOX_ROOT/build/make/core/tasks/cts_root.mk" \
+            "$FOX_ROOT/build/make/core/tasks/cts-v-host.mk" \
+            "$FOX_ROOT/build/make/core/tasks/catbox.mk" \
+            "$FOX_ROOT/build/make/core/tasks/vts-core-tests.mk" \
+            "$FOX_ROOT/build/make/core/tasks/mts.mk" \
+            "$FOX_ROOT/build/make/core/tasks/mcts.mk" \
+            "$FOX_ROOT/build/make/core/tasks/sts.mk" \
+            "$FOX_ROOT/build/make/core/tasks/dts.mk" \
+            "$FOX_ROOT/build/make/core/tasks/wvts.mk" \
+            "$FOX_ROOT/build/make/core/tasks/csuite.mk"
+
           # Filter empty-dest test-suite host lib entries (e.g. /lib64/libbase.so) emitted when cts/vts are omitted.
           python3 - "$FOX_ROOT/build/make/core/tasks/tools/compatibility.mk" <<'PY'
           import pathlib, sys
