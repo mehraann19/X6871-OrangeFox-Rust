@@ -198,7 +198,6 @@ jobs:
             <remove-project path="prebuilts/abi-dumps/vndk" optional="true" />
             <remove-project path="prebuilts/bazel/darwin-x86_64" optional="true" />
             <remove-project path="prebuilts/gradle-plugin" optional="true" />
-            <remove-project path="prebuilts/jdk/jdk8" optional="true" />
             <remove-project path="prebuilts/module_sdk/AdServices" optional="true" />
             <remove-project path="prebuilts/module_sdk/AppSearch" optional="true" />
             <remove-project path="prebuilts/module_sdk/Bluetooth" optional="true" />
