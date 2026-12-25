@@ -19,6 +19,10 @@ on:
         description: Publish output to GitHub Releases
         default: true
         type: boolean
+      build_jobs:
+        description: Parallel ninja jobs (2 recommended on 4-vCPU/15-GiB runners)
+        default: "2"
+        required: true
 
 env:
   X6871_SRC_SHA: f0c9e1bc1350348a781f519e6aea55a24eb866a8
@@ -330,24 +334,27 @@ jobs:
             sudo mkswap /swapfile-fox
             sudo swapon /swapfile-fox
           fi
+          sudo sysctl -w vm.swappiness=20 || true
           free -h
           swapon --show
           df -h /
 
-      - name: Build OrangeFox vendor_boot.img
-        id: build
+      - name: Build OrangeFox vendor_boot.img (phase 1)
+        id: build1
         run: |
           cd "$FOX_ROOT"
           export FOX_BUILD_DEVICE=Infinix-X6871
-          JOBS=$(nproc --all)
-          if [ "$JOBS" -gt 2 ]; then JOBS=$((JOBS - 1)); fi
-          echo "Building with JOBS=$JOBS"
+          JOBS="${{ inputs.build_jobs }}"
+          echo "Building phase 1 with JOBS=$JOBS (32m checkpoint)"
 
-          # Print live resource usage so drops/OOM/disk pressure are visible in logs.
+          LOG=/home/runner/build-part1.log
+          : > "$LOG"
           (
             while true; do
-              sleep 90
-              echo "[telemetry $(date -u +%H:%M:%S)] disk=$(df -h / | awk 'NR==2 {print $3"/"$2" ("$4" free, "$5")"}') mem=$(free -h | awk '/Mem:/ {print $3"/"$2" avail="$7}') swap=$(free -h | awk '/Swap:/ {print $3"/"$2}')"
+              sleep 60
+              LAST_LINE=$(tail -n 1 "$LOG" 2>/dev/null | cut -c1-120 || true)
+              TOP_PROC=$(ps -eo rss,comm --sort=-rss 2>/dev/null | sed -n '2p' | awk '{printf "%s(%.1fG)", $2, $1/1048576}' || true)
+              echo "[telemetry $(date -u +%H:%M:%S)] disk=$(df -h / | awk 'NR==2 {print $3"/"$2" ("$4" free, "$5")"}') mem=$(free -h | awk '/Mem:/ {print $3"/"$2" avail="$7}') swap=$(free -h | awk '/Swap:/ {print $3"/"$2}') top=$TOP_PROC last='$LAST_LINE'"
             done
           ) &
           TELEMETRY_PID=$!
@@ -355,17 +362,98 @@ jobs:
 
           set +e
           source build/envsetup.sh
-          set -eo pipefail
-          lunch "${{ inputs.lunch_target }}"
-          mka vendorbootimage -j"$JOBS" 2>&1 | tee /home/runner/build.log
+          lunch "${{ inputs.lunch_target }}" || exit $?
+          START_TS=$(date +%s)
+          timeout --signal=INT --kill-after=60s 32m nice -n 10 ionice -c2 -n7 \
+            "$FOX_ROOT/build/soong/soong_ui.bash" --make-mode -j"$JOBS" vendorbootimage \
+            2>&1 | tee "$LOG"
+          RC=${PIPESTATUS[0]}
+          ELAPSED=$(( $(date +%s) - START_TS ))
+          cp "$LOG" /home/runner/build.log
 
           kill "$TELEMETRY_PID" 2>/dev/null || true
+          echo "Phase 1 exited with rc=$RC after ${ELAPSED}s"
           df -h /
           free -h
 
+          if [ "$RC" -eq 0 ]; then
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            echo "checkpoint=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$ELAPSED" -ge 1900 ] && { [ "$RC" -eq 124 ] || [ "$RC" -eq 130 ] || [ "$RC" -eq 137 ]; }; then
+            echo "Reached phase 1 checkpoint; saving ccache and log before resuming."
+            echo "done=false" >> "$GITHUB_OUTPUT"
+            echo "checkpoint=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "done=false" >> "$GITHUB_OUTPUT"
+          echo "checkpoint=false" >> "$GITHUB_OUTPUT"
+          exit "$RC"
+
+      - name: Report checkpoint ccache stats
+        id: ccache-ckpt-stats
+        if: steps.build1.outputs.checkpoint == 'true'
+        run: |
+          ccache --show-stats -v || true
+          MISS=$(ccache --print-stats | awk -F'\t' '$1=="cache_miss"{s+=$2} END{print s+0}')
+          echo "save=$([ "$MISS" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Save checkpoint ccache
+        if: steps.build1.outputs.checkpoint == 'true' && steps.ccache-ckpt-stats.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ inputs.orangefox_branch }}-X6871-${{ github.run_id }}-${{ github.run_attempt }}-p1
+
+      - name: Upload phase 1 build log
+        if: steps.build1.outputs.checkpoint == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-part1-${{ github.run_id }}
+          path: /home/runner/build-part1.log
+          if-no-files-found: ignore
+
+      - name: Build OrangeFox vendor_boot.img (phase 2 resume)
+        id: build2
+        if: steps.build1.outputs.checkpoint == 'true'
+        run: |
+          cd "$FOX_ROOT"
+          export FOX_BUILD_DEVICE=Infinix-X6871
+          JOBS="${{ inputs.build_jobs }}"
+          echo "Resuming phase 2 with JOBS=$JOBS"
+
+          LOG=/home/runner/build-part2.log
+          : > "$LOG"
+          (
+            while true; do
+              sleep 60
+              LAST_LINE=$(tail -n 1 "$LOG" 2>/dev/null | cut -c1-120 || true)
+              TOP_PROC=$(ps -eo rss,comm --sort=-rss 2>/dev/null | sed -n '2p' | awk '{printf "%s(%.1fG)", $2, $1/1048576}' || true)
+              echo "[telemetry $(date -u +%H:%M:%S)] disk=$(df -h / | awk 'NR==2 {print $3"/"$2" ("$4" free, "$5")"}') mem=$(free -h | awk '/Mem:/ {print $3"/"$2" avail="$7}') swap=$(free -h | awk '/Swap:/ {print $3"/"$2}') top=$TOP_PROC last='$LAST_LINE'"
+            done
+          ) &
+          TELEMETRY_PID=$!
+          trap 'kill "$TELEMETRY_PID" 2>/dev/null || true' EXIT
+
+          set +e
+          source build/envsetup.sh
+          lunch "${{ inputs.lunch_target }}" || exit $?
+          nice -n 10 ionice -c2 -n7 \
+            "$FOX_ROOT/build/soong/soong_ui.bash" --make-mode -j"$JOBS" vendorbootimage \
+            2>&1 | tee "$LOG"
+          RC=${PIPESTATUS[0]}
+          cat /home/runner/build-part1.log "$LOG" > /home/runner/build.log
+
+          kill "$TELEMETRY_PID" 2>/dev/null || true
+          echo "Phase 2 exited with rc=$RC"
+          df -h /
+          free -h
+          exit "$RC"
+
       - name: Report ccache hit rate
         id: ccache-stats
-        if: always() && steps.build.conclusion != 'skipped'
+        if: always() && steps.build1.conclusion != 'skipped'
         run: |
           ccache --show-stats -v || true
           HITS=$(ccache --print-stats | awk -F'\t' '$1=="direct_cache_hit"||$1=="preprocessed_cache_hit"{s+=$2} END{print s+0}')
