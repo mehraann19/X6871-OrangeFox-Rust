@@ -321,13 +321,13 @@ jobs:
           echo "=== Disk after staging & dropping .repo objects ==="
           df -h /
 
-      - name: Configure 10 GB swapfile (if needed)
+      - name: Configure 16 GB swapfile (if needed)
         run: |
           set -e
           CURRENT_SWAP_MB=$(free -m | awk '/Swap:/ {print $2}')
           echo "Current swap: ${CURRENT_SWAP_MB} MB"
-          if [ "$CURRENT_SWAP_MB" -lt 12288 ]; then
-            sudo fallocate -l 10G /swapfile-fox
+          if [ "$CURRENT_SWAP_MB" -lt 18432 ]; then
+            sudo fallocate -l 16G /swapfile-fox
             sudo chmod 600 /swapfile-fox
             sudo mkswap /swapfile-fox
             sudo swapon /swapfile-fox
@@ -342,8 +342,32 @@ jobs:
         run: |
           cd "$FOX_ROOT"
           export FOX_BUILD_DEVICE=Infinix-X6871
+          export GOMEMLIMIT=10GiB
           JOBS="${{ inputs.build_jobs }}"
-          echo "Building phase 1 with JOBS=$JOBS (32m checkpoint)"
+          echo "Building phase 1 with JOBS=$JOBS (22m checkpoint)"
+
+          for P in $(pgrep -f 'Runner\.Listener|Runner\.Worker' || true); do
+            echo -1000 | sudo tee "/proc/$P/oom_score_adj" >/dev/null 2>&1 || true
+          done
+
+          CG=/sys/fs/cgroup/ofox-build
+          TOTAL_MB=$(free -m | awk '/^Mem:/ {print $2}')
+          MAX_MB=$((TOTAL_MB - 1024))
+          SHELL_PID=$$
+          RUNNER_CG=$(awk -F'::' 'NR==1 {print $2}' "/proc/$SHELL_PID/cgroup" 2>/dev/null || true)
+          if grep -qw memory /sys/fs/cgroup/cgroup.subtree_control 2>/dev/null \
+            && sudo mkdir -p "$CG" \
+            && echo "${MAX_MB}M" | sudo tee "$CG/memory.max" >/dev/null \
+            && echo "$SHELL_PID" | sudo tee "$CG/cgroup.procs" >/dev/null; then
+            echo "Build in cgroup $CG (memory.max=${MAX_MB}M)"
+            D=/sys/fs/cgroup
+            for PART in $(echo "${RUNNER_CG#/}" | tr '/' ' '); do
+              D="$D/$PART"
+              [ -e "$D/memory.min" ] && echo 1G | sudo tee "$D/memory.min" >/dev/null 2>&1 || true
+            done
+          else
+            echo "::notice::cgroup memory limit unavailable, continuing with oom_score_adj=-1000 only"
+          fi
 
           LOG=/home/runner/build-part1.log
           : > "$LOG"
@@ -362,7 +386,7 @@ jobs:
           source build/envsetup.sh
           lunch "${{ inputs.lunch_target }}" || exit $?
           START_TS=$(date +%s)
-          timeout --signal=INT --kill-after=60s 32m nice -n 10 ionice -c2 -n7 \
+          timeout --signal=INT --kill-after=60s 22m nice -n 10 ionice -c2 -n7 \
             "$FOX_ROOT/build/soong/soong_ui.bash" --make-mode -j"$JOBS" vendorbootimage \
             2>&1 | tee "$LOG"
           RC=${PIPESTATUS[0]}
@@ -379,7 +403,7 @@ jobs:
             echo "checkpoint=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ "$ELAPSED" -ge 1900 ] && { [ "$RC" -eq 124 ] || [ "$RC" -eq 130 ] || [ "$RC" -eq 137 ]; }; then
+          if [ "$ELAPSED" -ge 1300 ] && { [ "$RC" -eq 124 ] || [ "$RC" -eq 130 ] || [ "$RC" -eq 137 ]; }; then
             echo "Reached phase 1 checkpoint; saving ccache and log before resuming."
             echo "done=false" >> "$GITHUB_OUTPUT"
             echo "checkpoint=true" >> "$GITHUB_OUTPUT"
@@ -418,8 +442,12 @@ jobs:
         run: |
           cd "$FOX_ROOT"
           export FOX_BUILD_DEVICE=Infinix-X6871
+          export GOMEMLIMIT=10GiB
           JOBS="${{ inputs.build_jobs }}"
           echo "Resuming phase 2 with JOBS=$JOBS"
+
+          CG=/sys/fs/cgroup/ofox-build
+          [ -w "$CG/cgroup.procs" ] && echo $$ | sudo tee "$CG/cgroup.procs" >/dev/null || true
 
           LOG=/home/runner/build-part2.log
           : > "$LOG"
