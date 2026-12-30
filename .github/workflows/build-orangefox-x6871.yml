@@ -236,8 +236,6 @@ jobs:
             <remove-project path="test/dittosuite" optional="true" />
             <remove-project path="test/robolectric-extensions" optional="true" />
             <remove-project path="test/suite_harness" optional="true" />
-            <remove-project path="test/vts" optional="true" />
-            <remove-project path="test/vts-testcase/hal" optional="true" />
             <remove-project path="tools/content_addressed_storage/prebuilts" optional="true" />
             <remove-project path="tools/deviceinfra/prebuilts" optional="true" />
             <remove-project path="tools/loganalysis" optional="true" />
