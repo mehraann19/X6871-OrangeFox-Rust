@@ -1,3 +1,5 @@
+//! Creates `/dev/block/dm-*` linear maps and `preloader_raw_{a,b}` symlinks.
+
 use std::process::ExitCode;
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -37,6 +39,8 @@ mod runtime {
     }
 
     fn dm_ioctl(fd: c_int, req: u64, ptr: *mut u8) -> Result<(), String> {
+        // SAFETY: `fd` is an open `/dev/device-mapper` descriptor and `ptr` points to a valid
+        // `DmIoctl` buffer sized for `req`.
         let rc = unsafe { ioctl(fd, req as c_ulong, ptr) };
         if rc < 0 {
             Err(format!(

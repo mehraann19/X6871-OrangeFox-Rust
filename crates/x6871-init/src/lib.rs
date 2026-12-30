@@ -1,3 +1,5 @@
+//! Product property overrides for Infinix GT 20 Pro (X6871) recovery init.
+
 const PARTITIONS: &[&str] = &["", "system.", "vendor.", "odm."];
 const FIELDS: &[(&str, &str)] = &[
     ("name", "X6871-OP"),
@@ -5,6 +7,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("device", "Infinix-X6871"),
 ];
 
+/// Returns all `(property_name, value)` pairs for `ro.product.{,system.,vendor.,odm.}`.
 pub fn property_overrides() -> Vec<(String, &'static str)> {
     let mut out = Vec::with_capacity(PARTITIONS.len() * FIELDS.len());
     for part in PARTITIONS {
@@ -37,6 +40,9 @@ mod bionic {
         let Ok(c_val) = CString::new(value) else {
             return;
         };
+        // SAFETY: `c_name` and `c_val` are valid NUL-terminated C strings whose lengths
+        // match `name.len()` and `value.len()`; Bionic's property area is initialized
+        // before `vendor_load_properties` runs in recovery init.
         unsafe {
             let pi = __system_property_find(c_name.as_ptr());
             if !pi.is_null() {
@@ -53,6 +59,7 @@ mod bionic {
     }
 }
 
+/// Applies X6871 product property overrides into Bionic's system property area.
 #[no_mangle]
 pub extern "C" fn x6871_vendor_load_properties() {
     #[cfg(target_os = "android")]
