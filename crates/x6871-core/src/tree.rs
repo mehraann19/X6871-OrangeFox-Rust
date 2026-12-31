@@ -210,7 +210,7 @@ pub fn validate_tree(root: &Path) -> Result<Vec<String>, Vec<String>> {
     check(init_rc, "start vendor.boot-default", true, &mut errors);
     check(
         init_rc,
-        "twrp.storage.ready=1 && property:ro.vendor.trustonic.ready=true",
+        "on property:ro.vendor.trustonic.ready=true",
         true,
         &mut errors,
     );
@@ -224,7 +224,7 @@ pub fn validate_tree(root: &Path) -> Result<Vec<String>, Vec<String>> {
     let tee_rc = "device/transsion/mt6895-common/recovery/root/init.tee.rc";
     check(
         tee_rc,
-        "on property:twrp.storage.ready=1",
+        "on property:twrp.super.symlinks_created=true",
         true,
         &mut errors,
     );
@@ -491,6 +491,11 @@ TW_USE_DMCTL := true
 TW_USE_FSCRYPT_POLICY := 2
 TW_FORCE_KEYMASTER_VER := true
 OF_DEFAULT_KEYMASTER_VERSION := 4.1
+OF_MAINTAINER := Sheikh Mehraan
+OF_STATUS_H := 82
+OF_STATUS_INDENT_LEFT := 48
+OF_STATUS_INDENT_RIGHT := 48
+OF_CLOCK_POS := 2
 
 PLATFORM_SECURITY_PATCH := 2099-12-31
 PLATFORM_VERSION := 99.87.36
@@ -636,6 +641,13 @@ ro.hardware.gatekeeper=trustonic
 ro.vendor.mtk_tee_gp_support=1
 ro.vendor.mtk_trustonic_tee_support=1
 keymaster_ver=4.1
+ro.sf.lcd_density=480
+ro.twrp.target.devices=X6871,Infinix-X6871,Infinix_X6871,X6871-OP
+ro.orangefox.maintainer=Sheikh Mehraan
+ro.orangefox.device_model=Infinix GT 20 Pro
+ro.product.tran.version.release=X6871-16.3.0.165SP09(IN007PF001AZ)
+ro.soc.manufacturer=Mediatek
+ro.soc.model=Dimensity 8200 Ultimate
 "
     .to_string()
 }
@@ -723,7 +735,7 @@ service vendor.keymint-trustonic /vendor/bin/hw/android.hardware.security.keymin
     disabled
     seclabel u:r:recovery:s0
 
-on property:twrp.storage.ready=1 && property:ro.vendor.trustonic.ready=true
+on property:ro.vendor.trustonic.ready=true
     start tee-service
     start vendor.gatekeeper-default
     start vendor.keymint-trustonic
@@ -865,7 +877,9 @@ on post-fs
     chown system system /tranfs/startPara
     chmod 0777 /tranfs/startPara
 
-# Delay mobicore until TWRP drops temporary /vendor mounts.
+on property:twrp.super.symlinks_created=true
+    start mobicore
+
 on property:twrp.storage.ready=1
     start mobicore
 

@@ -1,6 +1,6 @@
 //! Product property overrides for Infinix GT 20 Pro (X6871) recovery init.
 
-const PARTITIONS: &[&str] = &["", "system.", "vendor.", "odm."];
+const PARTITIONS: &[&str] = &["", "system.", "vendor.", "odm.", "product.", "system_ext."];
 const FIELDS: &[(&str, &str)] = &[
     ("name", "X6871-OP"),
     ("marketname", "Infinix GT 20 Pro"),
@@ -78,7 +78,7 @@ mod tests {
     #[test]
     fn overrides_match_x6871_spec() {
         let entries = property_overrides();
-        assert_eq!(entries.len(), 12);
+        assert_eq!(entries.len(), 18);
 
         let mut map = BTreeMap::new();
         map.insert("ro.product.name".to_string(), "old");
@@ -86,7 +86,7 @@ mod tests {
             map.insert(k, v);
         }
 
-        for part in ["", "system.", "vendor.", "odm."] {
+        for part in ["", "system.", "vendor.", "odm.", "product.", "system_ext."] {
             assert_eq!(
                 map.get(&format!("ro.product.{part}name")),
                 Some(&"X6871-OP")

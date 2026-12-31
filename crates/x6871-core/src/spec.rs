@@ -66,7 +66,7 @@ pub const X6871: DeviceSpec = DeviceSpec {
         "https://github.com/transsion-custom-recovery-6-12/twrp-device_transsion_mt6895-common.git",
     common_source_commit: "a59f739ba585209b806f00242f0d495f42542d53",
     kernel_vermagic:
-        "6.12.38-android16-5-gcc51d883045d-4k SMP preempt mod_unload modversions aarch64",
+        "6.12.58-android16-6-g32fc8147b5dc-4k SMP preempt mod_unload modversions aarch64",
 };
 
 pub const BOOT_IMAGE: BootImageSpec = BootImageSpec {

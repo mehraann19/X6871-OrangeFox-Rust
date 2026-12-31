@@ -284,6 +284,9 @@ jobs:
 
           ./target/release/x6871-tool validate "$FOX_ROOT"
           ./target/release/x6871-tool verify-blobs "$FOX_ROOT"
+          tar --zstd -xf blobs/16.3.0.165SP09-modules-dtb.tar.zst -C "$DEV/prebuilt" dtb.img
+          rm -f "$DEV/recovery/root/lib/modules/"*.ko "$DEV/recovery/root/lib/modules/modules."*
+          tar --zstd -xf blobs/16.3.0.165SP09-modules-dtb.tar.zst --strip-components=1 -C "$DEV/recovery/root/lib/modules" modules
           ./target/release/x6871-tool patch-ko "$DEV/recovery/root/lib/modules"
           ./target/release/x6871-tool apply-patches "$FOX_ROOT" "$FOX_ROOT"
 
