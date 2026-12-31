@@ -282,12 +282,19 @@ jobs:
           tar --zstd -xf blobs/x6871-16.3.0.165SP09-6.12.58.tar.zst -C "$DEV"
 
           MOD_DEP="$DEV/recovery/root/lib/modules/modules.dep"
-          for entry in \
-            "/lib/modules/gt9916_common.ko:" \
-            "/lib/modules/adaptive-ts.ko: /lib/modules/gt9916_common.ko" \
-            "/lib/modules/tran_richtap_haptic_hv.ko:"; do
-            grep -qF "$entry" "$MOD_DEP" || echo "$entry" >> "$MOD_DEP"
-          done
+          python3 - "$MOD_DEP" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          lines = [l for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+          entries = {}
+          for l in lines:
+              k, _, v = l.partition(":")
+              entries[k.strip()] = v.strip()
+          entries.setdefault("/lib/modules/adaptive-ts.ko", "/lib/modules/transsion_tranlog.ko /lib/modules/mtk_disp_notify.ko /lib/modules/thd.ko")
+          entries["/lib/modules/gt9916_common.ko"] = "/lib/modules/adaptive-ts.ko"
+          entries.setdefault("/lib/modules/tran_richtap_haptic_hv.ko", "")
+          p.write_text("".join(f"{k}: {v}\n" if v else f"{k}:\n" for k, v in entries.items()), encoding="utf-8")
+          PY
 
           mkdir -p "$DEV/init/src" "$COM/mtk_plpath_utils/src"
           cp crates/x6871-init/src/lib.rs "$DEV/init/src/lib.rs"
