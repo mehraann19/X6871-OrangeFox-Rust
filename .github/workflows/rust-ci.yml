@@ -67,6 +67,7 @@ jobs:
             "https://raw.githubusercontent.com/transsion-custom-recovery-6-12/twrp-device_transsion_mt6895-common/a59f739ba585209b806f00242f0d495f42542d53/recovery/root/system/bin/hw/android.hardware.boot-service.mtk_recovery"
           tar --zstd -xf blobs/x6871-16.3.0.165SP09-6.12.58.tar.zst -C /tmp/blobs/device/infinix/Infinix-X6871
           ./target/release/x6871-tool verify-blobs /tmp/blobs
+          ./target/release/x6871-tool patch-ko /tmp/blobs/device/infinix/Infinix-X6871/recovery/root/lib/modules
           ./target/release/x6871-tool check-ko /tmp/blobs/device/infinix/Infinix-X6871/recovery/root/lib/modules
 
       - name: Upload Linux tools and generated tree
