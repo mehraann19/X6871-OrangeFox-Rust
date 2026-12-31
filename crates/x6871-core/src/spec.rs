@@ -161,15 +161,21 @@ pub const VERIFIED_BLOBS: &[VerifiedBlob] = &[
         note: "stock MTK AIDL boot HAL, ELF64 aarch64 PIE, BIND_NOW, full RELRO",
     },
     VerifiedBlob {
+        rel_path: "device/infinix/Infinix-X6871/prebuilt/dtb.img",
+        sha256: "4e8b1a351931595e4d38229859193cb83651d7fa1ce2012a257b6ab315501ab7",
+        size: 336_930,
+        note: "stock 16.3.0.165SP09 mt6895 DTB from vendor_boot",
+    },
+    VerifiedBlob {
         rel_path: "device/infinix/Infinix-X6871/recovery/root/lib/modules/adaptive-ts.ko",
-        sha256: "4896112fc234f000d426bb558b550216bf4b332ed305dd6378d369a60f6be719",
-        size: 300_792,
-        note: "already patched at offset 0x5e64; unsigned ELF64 ET_REL",
+        sha256: "80b6a3bcda0cf46038e8de0efdad2fa8acf198b4e7dd91a665f4c059e2020893",
+        size: 300_552,
+        note: "stock 6.12.58 unpatched ELF64 ET_REL; patched at 0x96c8 by x6871-tool",
     },
     VerifiedBlob {
         rel_path: "device/infinix/Infinix-X6871/recovery/root/lib/modules/tran_richtap_haptic_hv.ko",
-        sha256: "e7ee6d7e0498a686743dd20f9b772a3d82e1f397f8f511d5db9b63070dffb27f",
-        size: 468_376,
-        note: "already patched at offset 0x2e6e8; unsigned ELF64 ET_REL",
+        sha256: "e8fd1d988231d88a92cdec8337f3102baec1d015f796d5b42dedbd44c282910c",
+        size: 467_176,
+        note: "stock 6.12.58 unpatched ELF64 ET_REL; patched at 0x2e040 by x6871-tool",
     },
 ];

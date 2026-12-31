@@ -57,17 +57,15 @@ jobs:
 
       - name: Verify real X6871 binary blobs and ko patchers
         run: |
-          mkdir -p /tmp/blobs/device/infinix/Infinix-X6871/recovery/root/lib/modules
+          echo "10aa1ed49634d4a22c8d82b3efed13aae7f0788a2db1b6e4f2b17970bd152fa6  blobs/x6871-16.3.0.165SP09-6.12.58.tar.zst" | sha256sum -c -
+          mkdir -p /tmp/blobs/device/infinix/Infinix-X6871
           mkdir -p /tmp/blobs/device/transsion/mt6895-common/prebuilt
           mkdir -p /tmp/blobs/device/transsion/mt6895-common/recovery/root/system/bin/hw
           curl -sfL -o /tmp/blobs/device/transsion/mt6895-common/prebuilt/empty_recovery.cpio.zst \
             "https://raw.githubusercontent.com/transsion-custom-recovery-6-12/twrp-device_transsion_mt6895-common/a59f739ba585209b806f00242f0d495f42542d53/prebuilt/empty_recovery.cpio.zst"
           curl -sfL -o /tmp/blobs/device/transsion/mt6895-common/recovery/root/system/bin/hw/android.hardware.boot-service.mtk_recovery \
             "https://raw.githubusercontent.com/transsion-custom-recovery-6-12/twrp-device_transsion_mt6895-common/a59f739ba585209b806f00242f0d495f42542d53/recovery/root/system/bin/hw/android.hardware.boot-service.mtk_recovery"
-          curl -sfL -o /tmp/blobs/device/infinix/Infinix-X6871/recovery/root/lib/modules/adaptive-ts.ko \
-            "https://raw.githubusercontent.com/transsion-custom-recovery-6-12/twrp-device_infinix_Infinix-X6871/f0c9e1bc1350348a781f519e6aea55a24eb866a8/recovery/root/lib/modules/adaptive-ts.ko"
-          curl -sfL -o /tmp/blobs/device/infinix/Infinix-X6871/recovery/root/lib/modules/tran_richtap_haptic_hv.ko \
-            "https://raw.githubusercontent.com/transsion-custom-recovery-6-12/twrp-device_infinix_Infinix-X6871/f0c9e1bc1350348a781f519e6aea55a24eb866a8/recovery/root/lib/modules/tran_richtap_haptic_hv.ko"
+          tar --zstd -xf blobs/x6871-16.3.0.165SP09-6.12.58.tar.zst -C /tmp/blobs/device/infinix/Infinix-X6871
           ./target/release/x6871-tool verify-blobs /tmp/blobs
           ./target/release/x6871-tool check-ko /tmp/blobs/device/infinix/Infinix-X6871/recovery/root/lib/modules
 
