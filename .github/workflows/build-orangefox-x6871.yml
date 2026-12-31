@@ -277,7 +277,7 @@ jobs:
           rsync -a /tmp/x6871-tree/device/infinix/Infinix-X6871/ "$DEV/"
           rsync -a /tmp/x6871-tree/device/transsion/mt6895-common/ "$COM/"
 
-          echo "10aa1ed49634d4a22c8d82b3efed13aae7f0788a2db1b6e4f2b17970bd152fa6  blobs/x6871-16.3.0.165SP09-6.12.58.tar.zst" | sha256sum -c -
+          echo "13c980d36a42fd5082231f91b44457481515ea286152fcf66df0659d482c0488  blobs/x6871-16.3.0.165SP09-6.12.58.tar.zst" | sha256sum -c -
           rm -f "$DEV/recovery/root/lib/modules/"*.ko "$DEV/prebuilt/dtb.img"
           tar --zstd -xf blobs/x6871-16.3.0.165SP09-6.12.58.tar.zst -C "$DEV"
 

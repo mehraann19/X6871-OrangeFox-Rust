@@ -57,7 +57,7 @@ jobs:
 
       - name: Verify real X6871 binary blobs and ko patchers
         run: |
-          echo "10aa1ed49634d4a22c8d82b3efed13aae7f0788a2db1b6e4f2b17970bd152fa6  blobs/x6871-16.3.0.165SP09-6.12.58.tar.zst" | sha256sum -c -
+          echo "13c980d36a42fd5082231f91b44457481515ea286152fcf66df0659d482c0488  blobs/x6871-16.3.0.165SP09-6.12.58.tar.zst" | sha256sum -c -
           mkdir -p /tmp/blobs/device/infinix/Infinix-X6871
           mkdir -p /tmp/blobs/device/transsion/mt6895-common/prebuilt
           mkdir -p /tmp/blobs/device/transsion/mt6895-common/recovery/root/system/bin/hw
